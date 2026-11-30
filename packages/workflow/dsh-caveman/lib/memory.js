@@ -1,7 +1,6 @@
+import { registerRecoveryTool } from './recovery-tools.js';
 /** Expose the exact-original operation that the memory server's MCP tools omit. */
 export function registerMemoryRecovery(ctx, binary) {
-    if (ctx.tools.get('cavemem_recover'))
-        return;
     const tool = {
         name: 'cavemem_recover',
         description: 'Read the exact original for a recovery_handle returned by cavemem_recall. The handle has the form ccr_ followed by 32 lowercase hexadecimal characters.',
@@ -31,5 +30,5 @@ export function registerMemoryRecovery(ctx, binary) {
             return stdout.text;
         },
     };
-    ctx.tools.register(tool);
+    registerRecoveryTool(ctx, tool);
 }

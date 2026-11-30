@@ -2,10 +2,10 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-subprocess'
 import type {} from '@deepseek-ai/dsh-working-directory'
+import { registerRecoveryTool } from './recovery-tools.js'
 
 /** Expose the exact-original operation that the memory server's MCP tools omit. */
 export function registerMemoryRecovery(ctx: Context, binary: string): void {
-  if (ctx.tools.get('cavemem_recover')) return
   const tool: ToolDefinition = {
     name: 'cavemem_recover',
     description: 'Read the exact original for a recovery_handle returned by cavemem_recall. The handle has the form ccr_ followed by 32 lowercase hexadecimal characters.',
@@ -34,5 +34,5 @@ export function registerMemoryRecovery(ctx: Context, binary: string): void {
       return stdout.text
     },
   }
-  ctx.tools.register(tool)
+  registerRecoveryTool(ctx, tool)
 }

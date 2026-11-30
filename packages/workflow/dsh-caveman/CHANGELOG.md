@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.14 - 2026-11-30
+
+- Register compression and memory recovery tools before DSH selects a tool registry, restoring startup compatibility with DSH 0.2.3-alpha.3.
+
 ## 0.1.13 - 2026-11-25
 
 - Reuse loopback configuration, preset checks, and skill and session helpers across the Caveman integration.

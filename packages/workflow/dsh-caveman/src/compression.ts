@@ -8,6 +8,7 @@ import type { Session, SessionEvent, SessionLogOffset, SessionSeq, ToolResultMes
 import type { ResolvedToolSet, ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { PromptAssembly } from '@deepseek-ai/dsh-system-prompt'
 import { MiddlewareRuntime, recoveryToolDescription, type Optimization, type RetrieveArgs, type Scope } from '@caveman-ai/sdk/middleware'
+import { registerRecoveryTool } from './recovery-tools.js'
 
 const HANDLE = /^cmw_[a-f0-9]{48}$/u
 const MARKER = /\[caveman: shortened; exact original via caveman_retrieve handle=(cmw_[a-f0-9]{48})/u
@@ -290,14 +291,13 @@ export function registerCompression(ctx: Context, endpoint: string, automatic?: 
       }
     },
   }
-  if (ctx.tools.get(tool.name)) {
+  if (!registerRecoveryTool(ctx, tool, automatic ? {
+    when: ({ agent, signal }) => history.read(agent.session).hasMarker || automatic.available(signal),
+  } : undefined)) {
     ctx.logger.warn('dsh-caveman: recovery tool name is already in use; input compression is disabled')
     runtime.close()
     return
   }
-  ctx.tools.register(tool, automatic ? {
-    when: ({ agent, signal }) => history.read(agent.session).hasMarker || automatic.available(signal),
-  } : undefined)
   ctx.effect(() => () => {
     try { for (const work of [...pending.values()]) restore(work.session) } finally { runtime.close() }
   }, 'dsh-caveman:runtime')

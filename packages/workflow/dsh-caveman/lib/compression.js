@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { freezeMessage } from '@deepseek-ai/dsh-llm';
 import { MiddlewareRuntime, recoveryToolDescription } from '@caveman-ai/sdk/middleware';
+import { registerRecoveryTool } from './recovery-tools.js';
 const HANDLE = /^cmw_[a-f0-9]{48}$/u;
 const MARKER = /\[caveman: shortened; exact original via caveman_retrieve handle=(cmw_[a-f0-9]{48})/u;
 const MINIMUM_TEXT_LENGTH = 2048;
@@ -280,14 +281,13 @@ export function registerCompression(ctx, endpoint, automatic) {
             }
         },
     };
-    if (ctx.tools.get(tool.name)) {
+    if (!registerRecoveryTool(ctx, tool, automatic ? {
+        when: ({ agent, signal }) => history.read(agent.session).hasMarker || automatic.available(signal),
+    } : undefined)) {
         ctx.logger.warn('dsh-caveman: recovery tool name is already in use; input compression is disabled');
         runtime.close();
         return;
     }
-    ctx.tools.register(tool, automatic ? {
-        when: ({ agent, signal }) => history.read(agent.session).hasMarker || automatic.available(signal),
-    } : undefined);
     ctx.effect(() => () => {
         try {
             for (const work of [...pending.values()])
