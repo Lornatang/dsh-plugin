@@ -88,7 +88,7 @@ bundle 自带 `caveman` 行。在 profile 的 `cordis.patch.yml` 中添加覆盖
 
 ### 回答模式与用量
 
-可使用 `/caveman`、`/ultracave`、`/megacave`、`/caveman ultra`、`/caveman wenyan`、`/caveman status` 和 `stop caveman`。模式切换只影响当前会话。22 个 Caveman 技能均可由用户显式调用，元数据允许的技能也可由模型调用。
+可使用 `/caveman`、`/ultracave`、`/megacave`、`/caveman ultra`、`/caveman wenyan`、`/caveman status` 和 `stop caveman`。模式切换只影响当前会话。内置的 21 个技能均可由用户显式调用，元数据允许的技能也可由模型调用。配置 Caveman Cloud 网关请参考[上游文档](https://github.com/JuliusBrussee/caveman/blob/v5.1.0/skills/caveman-setup/SKILL.md)。
 
 `defaultMode` 可设为 `caveman`、`ultracave`、`megacave`、`manual` 或 `off`。profile 的显式配置优先；否则依次检查 `CAVEMAN_DEFAULT_MODE`、项目配置和用户配置，均未设置时使用 `caveman`。
 

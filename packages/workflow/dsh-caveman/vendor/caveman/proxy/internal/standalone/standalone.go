@@ -6,6 +6,7 @@
 package standalone
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/subtle"
@@ -13,14 +14,19 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/JuliusBrussee/caveman/engine"
 	"github.com/JuliusBrussee/caveman/engine/ccr"
 	"github.com/JuliusBrussee/caveman/engine/compressors"
+	"github.com/JuliusBrussee/caveman/engine/tokens"
+	"github.com/JuliusBrussee/caveman/engine/trim2"
 	"github.com/JuliusBrussee/caveman/proxy/internal/config"
 	"github.com/JuliusBrussee/caveman/proxy/internal/gateway"
 	"github.com/JuliusBrussee/caveman/proxy/providers"
@@ -209,11 +215,16 @@ func (c Creds) Resolve(provider string, r *http.Request) providers.Credential {
 		// credential declares the scheme, so such a gateway answered 401 and no
 		// configuration both routed and authenticated (#1215).
 		//
-		// Scoped to openai_compatible because that is the only provider whose
-		// upstream header this decides. anthropic and gemini read a bearer as
-		// OAuth pass-through, which a duplicated API key must not opt into.
+		// Scoped to openai_compatible and custom (non-first-party) anthropic
+		// upstreams (#1215, #1286). First-party api.anthropic.com and gemini
+		// read a bearer as OAuth pass-through, which a duplicated API key must
+		// not opt into. On a custom Anthropic gateway (providers.anthropic.base_url),
+		// preserving both headers lets bearer-only and x-api-key gateways both
+		// authenticate the caller's single principal.
 		if provider == "openai_compatible" && inboundBearerEquals(r, k) {
 			credential.Scheme = "bearer"
+		} else if provider == "anthropic" && inboundBearerEquals(r, k) && !anthropicUpstreamIsFirstParty(c.cfg) {
+			credential.Scheme = "bearer_and_api_key"
 		}
 		return credential
 	}
@@ -291,6 +302,17 @@ func bearerKey(raw string) string {
 	return strings.TrimSpace(strings.TrimPrefix(value, "Bearer "))
 }
 
+// anthropicUpstreamIsFirstParty reports whether providers.anthropic.base_url
+// resolves to Anthropic's own API (the default when unset).
+func anthropicUpstreamIsFirstParty(cfg config.Config) bool {
+	raw := strings.TrimSpace(cfg.BaseURL("anthropic", "https://api.anthropic.com"))
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return true
+	}
+	return strings.EqualFold(parsed.Hostname(), "api.anthropic.com")
+}
+
 // Options tunes the assembled server. A nil HTTPClient yields the SSRF-guarded
 // standalone client; tests inject a plain client to reach a loopback stub. A nil
 // Compressor disables S4 modes (they fall back to a record-mode pass-through);
@@ -358,6 +380,7 @@ func New(cfg config.Config, sink gateway.TelemetrySink, opts Options) *gateway.S
 		SessionFallback:      opts.SessionFallback,
 		ToolSchemaStrip:      cfg.ToolSchemaStrip,
 		BreakpointPlan:       cfg.BreakpointPlan,
+		EpochCompact:         cfg.EpochCompact,
 		HTTPClient:           client,
 		Logger:               opts.Logger,
 		MetricsToken:         cfg.MetricsToken,
@@ -374,8 +397,9 @@ func New(cfg config.Config, sink gateway.TelemetrySink, opts Options) *gateway.S
 // retrievable via engine.Retrieve. Pixel mode uses only the storage half for its
 // full-request recovery record. Everything it produces is `inferred`.
 type engineCompressor struct {
-	eng   *engine.Engine
-	store *ccr.Store
+	eng       *engine.Engine
+	store     *ccr.Store
+	trimLevel string
 
 	// A failed compression is byte-safe but invisible: the gateway reads the
 	// (segment, 0, 0) below as "nothing to compress", so a recovery store that
@@ -385,6 +409,17 @@ type engineCompressor struct {
 	logger   *slog.Logger
 	warnMu   sync.Mutex
 	warnedAt time.Time
+}
+
+func normalizeTrimLevel(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "":
+		return trim2.DefaultPoint
+	case "off", "conservative", "balanced", "smart_max", "aggressive", "max":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return "off"
+	}
 }
 
 // warnDropped reports an engine error the byte-safe pass-through would otherwise
@@ -418,7 +453,20 @@ func NewEngineCompressor(store *ccr.Store) gateway.Compressor {
 // NewEngineCompressorWithLogger is NewEngineCompressor with somewhere to report
 // a failed compression. A nil logger is legal and silences the reporting.
 func NewEngineCompressorWithLogger(store *ccr.Store, logger *slog.Logger) gateway.Compressor {
-	return &engineCompressor{eng: engine.New(store, nil), store: store, logger: logger}
+	return NewEngineCompressorWithTrimLevel(store, logger, trim2.DefaultPoint)
+}
+
+// NewEngineCompressorWithTrimLevel builds the hybrid structural-Engine +
+// embedded pure-Go trim-2 compressor at the requested trim level ("off",
+// "conservative", "balanced", "aggressive", or "max"). Empty defaults to
+// "balanced"; unknown values fail closed to "off".
+func NewEngineCompressorWithTrimLevel(store *ccr.Store, logger *slog.Logger, trimLevel string) gateway.Compressor {
+	return &engineCompressor{
+		eng:       engine.New(store, nil),
+		store:     store,
+		trimLevel: normalizeTrimLevel(trimLevel),
+		logger:    logger,
+	}
 }
 
 // NewEstimateCompressor builds the observe-only compressor for record-mode
@@ -428,7 +476,17 @@ func NewEngineCompressorWithLogger(store *ccr.Store, logger *slog.Logger) gatewa
 // closed with no store, and CompressSegment falls back to pass-through — but the
 // observe path calls neither; it uses EstimateSegment alone.
 func NewEstimateCompressor() gateway.Compressor {
-	return &engineCompressor{eng: engine.New(nil, nil), store: nil}
+	return NewEstimateCompressorWithTrimLevel(trim2.DefaultPoint)
+}
+
+// NewEstimateCompressorWithTrimLevel mirrors NewEngineCompressorWithTrimLevel
+// for non-mutating observe-only estimation.
+func NewEstimateCompressorWithTrimLevel(trimLevel string) gateway.Compressor {
+	return &engineCompressor{
+		eng:       engine.New(nil, nil),
+		store:     nil,
+		trimLevel: normalizeTrimLevel(trimLevel),
+	}
 }
 
 func (c *engineCompressor) CompressSegment(segment []byte) ([]byte, int, int) {
@@ -449,14 +507,88 @@ func (c *engineCompressor) CompressSegmentType(segment []byte, contentType strin
 	return res.Output, res.TokensBefore, res.TokensAfter
 }
 
-// CompressSegmentQuery runs the same engine path with latest-user relevance
-// context. Only query-aware compressors consume it; every other content type keeps
-// byte-for-byte historical behavior.
+// CompressSegmentQuery runs the structural Engine path with latest-user
+// relevance context (used for non-tool blocks so ordinary human prompts are
+// never rewritten by trim-2).
 func (c *engineCompressor) CompressSegmentQuery(segment []byte, query string) ([]byte, int, int) {
 	res, err := c.eng.Compress(segment, engine.Options{Mode: engine.ModeCompress, Query: query})
 	if err != nil {
 		c.warnDropped(err, "segment-query")
 		return segment, 0, 0
+	}
+	return res.Output, res.TokensBefore, res.TokensAfter
+}
+
+// ScoreLinesForEpoch scores lines of an aged tool_result block using the
+// embedded pure-Go trim-2 model so aged epoch compaction retains the highest-
+// signal lines alongside headers, errors, and CCR handles.
+func (c *engineCompressor) ScoreLinesForEpoch(segment []byte, query string) ([]string, []float64, bool) {
+	if c.trimLevel == "off" || len(segment) == 0 || !utf8.Valid(segment) {
+		return nil, nil, false
+	}
+	lines, scores, err := trim2.Score(string(segment), query)
+	if err != nil || len(lines) == 0 || len(lines) != len(scores) {
+		return nil, nil, false
+	}
+	return lines, scores, true
+}
+
+// ToolResultCacheScope scopes PrefixCache entries for tool_result blocks by
+// active trimLevel so disabling trim_level or changing levels never replays
+// another level's replacements. Returns empty when trim_level is "off".
+func (c *engineCompressor) ToolResultCacheScope() string {
+	if c.trimLevel == "" || c.trimLevel == "off" {
+		return ""
+	}
+	return "|trim2:" + c.trimLevel
+}
+
+// CompressSegmentRichQuery runs the structural Engine first and pairs it with
+// the embedded pure-Go trim-2 contextual model on tool_result blocks according
+// to trimLevel:
+//   - off: structural Engine only
+//   - conservative: trim-2 fallback only when structural Engine passes through
+//   - balanced: fallback on structured types (json/tabular/html/config/test-report),
+//     best-of on line-oriented text/log/code/diff/terminal/search payloads
+//   - aggressive / max: best-of on everything except json and tabular
+func (c *engineCompressor) isExhaustiveCodeRead(segment []byte, userQuery string) bool {
+	if c.trimLevel == "" || c.trimLevel == "off" || len(segment) == 0 || !utf8.Valid(segment) {
+		return false
+	}
+	if !trim2.IsWholeContentQuery(userQuery) {
+		return false
+	}
+	dc := engine.ExtractDedupComponents(segment)
+	body := segment
+	if len(dc.TrailingReminder) > 0 && bytes.HasSuffix(segment, dc.TrailingReminder) {
+		body = segment[:len(segment)-len(dc.TrailingReminder)]
+	}
+	if c.eng.Detect(body) == "code" {
+		return true
+	}
+	return trim2.ClassifyShape(strings.Split(string(body), "\n")) == trim2.ShapeCode
+}
+
+func (c *engineCompressor) CompressSegmentRichQuery(segment []byte, userQuery, richQuery string) ([]byte, int, int) {
+	if c.isExhaustiveCodeRead(segment, userQuery) {
+		before := tokens.Default().Count(segment)
+		return segment, before, before
+	}
+	res, err := c.eng.Compress(segment, engine.Options{Mode: engine.ModeCompress, Query: userQuery})
+	if err != nil {
+		c.warnDropped(err, "segment-query")
+		return segment, 0, 0
+	}
+	if out, after, ok := c.hybridTrim2(segment, res.ContentType, res.PassedThrough(), res.TokensBefore, res.TokensAfter, userQuery, richQuery, false); ok {
+		return out, res.TokensBefore, after
+	}
+	// When query-aware trim-2 is active and declines on source code (small active
+	// file, vague/exhaustive query, or cut below minimum), fail toward the
+	// verbatim original instead of falling back to query-agnostic body elision
+	// (`{ /* caveman: body elided */ }`), which hides target functions and forces
+	// expensive CCR recovery round-trips.
+	if c.trimLevel != "" && c.trimLevel != "off" && res.ContentType == "code" {
+		return segment, res.TokensBefore, res.TokensBefore
 	}
 	return res.Output, res.TokensBefore, res.TokensAfter
 }
@@ -473,6 +605,130 @@ func (c *engineCompressor) EstimateSegment(segment []byte) (int, int) {
 func (c *engineCompressor) EstimateSegmentQuery(segment []byte, query string) (int, int) {
 	sim := c.eng.Simulate(segment, engine.Options{Mode: engine.ModeCompress, Query: query})
 	return sim.TokensBefore, sim.TokensAfter
+}
+
+// EstimateSegmentRichQuery mirrors CompressSegmentRichQuery without storing recovery data.
+func (c *engineCompressor) EstimateSegmentRichQuery(segment []byte, userQuery, richQuery string) (int, int) {
+	if c.isExhaustiveCodeRead(segment, userQuery) {
+		before := tokens.Default().Count(segment)
+		return before, before
+	}
+	sim := c.eng.Simulate(segment, engine.Options{Mode: engine.ModeCompress, Query: userQuery})
+	passedThrough := sim.TokensAfter >= sim.TokensBefore || sim.Ratio == 0
+	if _, after, ok := c.hybridTrim2(segment, sim.ContentType, passedThrough, sim.TokensBefore, sim.TokensAfter, userQuery, richQuery, true); ok {
+		return sim.TokensBefore, after
+	}
+	if c.trimLevel != "" && c.trimLevel != "off" && sim.ContentType == "code" {
+		return sim.TokensBefore, sim.TokensBefore
+	}
+	return sim.TokensBefore, sim.TokensAfter
+}
+
+// trim2FallbackAllowed reports whether line-level trim-2 is permitted on a
+// payload type even when the structural Engine passed it through. Structured
+// formats (json, tabular, html) stay strictly on the structural Engine so
+// trim-2 never emits broken JSON, strips CSV headers, or drops HTML table rows.
+func (c *engineCompressor) trim2FallbackAllowed(contentType string) bool {
+	switch contentType {
+	case "json", "tabular", "html":
+		return false
+	default:
+		return true
+	}
+}
+
+func (c *engineCompressor) trim2BestOfAllowed(contentType string) bool {
+	if !c.trim2FallbackAllowed(contentType) {
+		return false
+	}
+	switch c.trimLevel {
+	case "balanced", "smart_max":
+		switch contentType {
+		case "config", "test-report":
+			return false
+		default:
+			return true
+		}
+	case "aggressive", "max":
+		return true
+	default:
+		return false
+	}
+}
+
+func (c *engineCompressor) hybridTrim2(segment []byte, engContentType string, engPassedThrough bool, engBefore, engAfter int, userQuery, richQuery string, dryRun bool) ([]byte, int, bool) {
+	if c.trimLevel == "" || c.trimLevel == "off" || engBefore <= 0 {
+		return nil, 0, false
+	}
+	if !c.trim2FallbackAllowed(engContentType) {
+		return nil, 0, false
+	}
+	// Run fail-closed vague/exhaustive checks against the bare human ask first so
+	// prepended assistant tool metadata (paths, commands) can never bypass refusal
+	// on "continue" or exhaustive whole-file turns.
+	if trim2.ShouldRefuseQuery(userQuery, c.trimLevel) {
+		return nil, 0, false
+	}
+	trimQuery := richQuery
+	if trimQuery == "" {
+		trimQuery = userQuery
+	}
+	if !dryRun && c.store == nil {
+		return nil, 0, false
+	}
+	if !utf8.Valid(segment) {
+		return nil, 0, false
+	}
+	if !engPassedThrough && !c.trim2BestOfAllowed(engContentType) {
+		return nil, 0, false
+	}
+	// Preserve standalone and trailing <system-reminder> harness envelopes verbatim.
+	dc := engine.ExtractDedupComponents(segment)
+	if dc.SkipDedup {
+		return nil, 0, false
+	}
+	body := segment
+	if len(dc.TrailingReminder) > 0 && bytes.HasSuffix(segment, dc.TrailingReminder) {
+		body = segment[:len(segment)-len(dc.TrailingReminder)]
+	}
+	tr := trim2.Compress(string(body), trimQuery, trim2.Options{Point: c.trimLevel, AnnotateOmitted: true})
+	if tr.Unchanged || tr.Output == "" {
+		return nil, 0, false
+	}
+	candidate := []byte(tr.Output)
+	// When trim-2 elides a substantial block with verified summaries, append the
+	// same 1-line contract note used by structural compressors so agents answer
+	// directly from the kept view instead of making speculative CCR recoveries.
+	if tr.RemovedLines >= 8 && len(body)-len(candidate) >= 512 && !bytes.Contains(candidate, []byte("… caveman: ")) {
+		note := "… caveman: elided lines match the stated summaries — answer directly from this view; call caveman_retrieve only if required details are actually missing …"
+		if len(candidate) > 0 && candidate[len(candidate)-1] == '\n' {
+			candidate = append(candidate, []byte(note+"\n")...)
+		} else {
+			candidate = append(candidate, []byte("\n"+note)...)
+		}
+	}
+	if len(dc.TrailingReminder) > 0 {
+		candidate = slices.Concat(candidate, dc.TrailingReminder)
+	}
+	if bytes.Equal(candidate, segment) {
+		return nil, 0, false
+	}
+	candAfter := tokens.Default().Count(candidate)
+	if candAfter <= 0 || candAfter >= engBefore {
+		return nil, 0, false
+	}
+	if !engPassedThrough && engContentType != "code" {
+		// Require a meaningful >=5% (and >=16 token) improvement over the structural
+		// Engine before preferring trim-2 on an already-compressed block.
+		// Source code is exempt because the structural code compressor elides EVERY
+		// function body query-agnostically (including the function the user asked
+		// about), whereas trim-2 keeps query-relevant function bodies verbatim.
+		minGain := max(16, engAfter/20)
+		if candAfter >= engAfter || engAfter-candAfter < minGain {
+			return nil, 0, false
+		}
+	}
+	return candidate, candAfter, true
 }
 
 // StripToolSchema removes the documentation-only JSON-Schema annotation keywords

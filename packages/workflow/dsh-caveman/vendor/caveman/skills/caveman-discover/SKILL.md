@@ -82,7 +82,7 @@ Then wire each label with the lightest mechanism available at that callsite:
 Label the callers, keep the diff minimal, match the repo's style. If a
 callsite is not routed through the Caveman gateway at all, don't label it —
 list it under "not wired" in the report (labels only travel on gateway
-traffic; wiring is the caveman-setup skill's job).
+traffic). See Caveman's [upstream gateway setup documentation](https://github.com/JuliusBrussee/caveman/blob/v5.1.0/skills/caveman-setup/SKILL.md) for gateway wiring.
 
 ## Step 4 — Verify
 

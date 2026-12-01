@@ -280,12 +280,12 @@ func runServe(logger *slog.Logger) {
 	case (cfg.Mode == "compress" || cfg.Mode == "pixel") && recovery != nil:
 		// With the logger: a recovery store that cannot be written stops
 		// compression, and that must not be silent (#1149).
-		opts.Compressor = standalone.NewEngineCompressorWithLogger(recovery, logger)
+		opts.Compressor = standalone.NewEngineCompressorWithTrimLevel(recovery, logger, cfg.TrimLevel)
 		// The spend store doubles as the durable replacement cache that keeps a
 		// compressed message byte-identical on every later turn of a conversation.
 		opts.PrefixCache = spend
 	case cfg.ObserveEstimate && cfg.Mode == "record":
-		opts.Compressor = standalone.NewEstimateCompressor()
+		opts.Compressor = standalone.NewEstimateCompressorWithTrimLevel(cfg.TrimLevel)
 		opts.ObserveEstimate = true
 	}
 	var nativeRuntime *nativeruntime.Runtime
@@ -423,17 +423,25 @@ func runServe(logger *slog.Logger) {
 		go checkRecoveryIntegrity(home, recovery, logger)
 	}
 	go func() {
-		logger.Info("caveman proxy listening", "addr", cfg.Listen, "mode", cfg.Mode, "basis", "inferred", "inbound_auth", inboundAuth, "tls", serverTLS != nil)
+		logger.Info("caveman proxy listening", "addr", cfg.Listen, "mode", cfg.Mode, "savings_profile", cfg.SavingsProfile, "trim_level", cfg.TrimLevel, "epoch_compact", cfg.EpochCompact, "basis", "inferred", "inbound_auth", inboundAuth, "tls", serverTLS != nil)
 		if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
 			logger.Error("proxy stopped", "error", err)
 			cancel()
 		}
 	}()
 	<-ctx.Done()
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer shutdownCancel()
-	_ = srv.Shutdown(shutdownCtx)
-	_ = server.Close() // saves what cache warming learned, writes the last rows
+	// Stop intercepting signals before draining. A second interrupt/termination
+	// must retain its normal force-exit behavior if a provider never completes.
+	cancel()
+	logger.Info("draining active proxy requests; send another interrupt to force exit")
+	// Shutdown closes listeners and idle sockets, then waits for accepted requests.
+	// A fixed deadline here silently truncates long provider streams and closes
+	// persistence while their handlers are still running. Client cancellation and
+	// explicit upstream deadlines remain effective during the drain.
+	if err := srv.Shutdown(context.Background()); err != nil {
+		logger.Warn("proxy shutdown failed", "error", err)
+	}
+	_ = server.Close() // ends upgraded streams, saves cache warming, writes last rows
 	<-maintenance
 	if err := runstate.RemoveMatching(home, state.Port, state.InstanceToken); err != nil {
 		logger.Warn("cannot remove proxy run state", "error", err)

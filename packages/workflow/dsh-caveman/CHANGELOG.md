@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.15 - 2026-12-01
+
+- Remove the Caveman Cloud setup skill from the DSH catalog and the npm package. Link to the upstream documentation for gateway setup.
+- Sync Caveman source, CLI, and tested runtime binaries to 5.1.0.
+
 ## 0.1.14 - 2026-11-30
 
 - Register compression and memory recovery tools before DSH selects a tool registry, restoring startup compatibility with DSH 0.2.3-alpha.3.

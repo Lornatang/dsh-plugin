@@ -116,7 +116,8 @@ type Runtime struct {
 	// detect classifies a tool output so afterTool can tell what the elision
 	// engine could do with it. Deterministic, local, no store and no network. A
 	// nil detect means "cannot classify", which masks — see maskWouldDiscardFacts.
-	detect func([]byte) string
+	detect          func([]byte) string
+	inlineTrimLevel string
 	// OnTurnStart, when set, runs on every session.start and prompt.submit,
 	// before the model request they announce (the Cloud link warms its route
 	// path). It must not block.
@@ -1158,6 +1159,15 @@ func (r *Runtime) beforeTool(request Request, response Response) (Response, erro
 	if request.Tool == nil {
 		return response, nil
 	}
+	// OpenCode V1 cannot persist guidance on failed tool calls. Transient
+	// system injection invalidates the provider cache prefix, so both native
+	// adapters omit these advisory-only reuse/loop hints. Record that choice
+	// instead of claiming a delivered optimization. Execution and recovery
+	// remain independent of reuse hints.
+	if request.Agent.ID == "opencode" {
+		response.decisionReason = "reuse_hint_skipped_cache_safety"
+		return response, nil
+	}
 	typeName, source, dependency := classifyTool(request.Tool)
 	inputState := firstNonEmptyValue(request.Tool.InputState, request.Session.RepositoryState)
 	if !reuseHintEligible(typeName, source, dependency, inputState) {
@@ -1299,6 +1309,15 @@ func (r *Runtime) afterTool(request Request, response Response, allowMask bool) 
 		response.OutputReplacement = replacement
 		if err := r.store.SetObjectLifecycle(id, ccr.Warm); err != nil {
 			return Response{}, err
+		}
+	} else if allowMask {
+		if level := r.effectiveInlineTrimLevel(); level != "" {
+			if trimmed, ok := InlineTrimToolOutput(request.Tool.Output, source, level, response.RecoveryRef); ok {
+				response.OutputReplacement = trimmed
+				if err := r.store.SetObjectLifecycle(id, ccr.Warm); err != nil {
+					return Response{}, err
+				}
+			}
 		}
 	}
 	return response, nil

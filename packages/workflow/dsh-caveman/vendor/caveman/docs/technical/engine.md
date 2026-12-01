@@ -77,7 +77,7 @@ Default registry contains 16 compressors:
 4. diff
 5. search result
 6. text
-7. HTML
+7. HTML: an article keeps its main text; a data page (dashboard, coverage or test report, admin list) keeps its visible text, and its tables, ARIA grids and runs of same-shaped records become Markdown tables shaped like tabular data
 8. tabular
 9. configuration
 10. tool schema
@@ -103,6 +103,18 @@ Each compressor declares a safety class and implements its own parse and output
 rules. Current compressors belong to lossy class S4, even when a particular
 input can round-trip structurally. Callers must not infer byte safety from a
 compressor name.
+
+## trim-2 line selection
+
+The registry's compressors are query-agnostic: they read a payload's format
+and drop repetition. [trim-2](trim-2.md) is the query-aware counterpart. It is
+an embedded two-stage gradient-boosted tree model (`engine/trim2`, 3.57 MB)
+that keeps the lines of a context the current ask needs, verbatim and in
+order, and marks each removed run. It is not in the registry, `Detect`, or
+`Capabilities()`, and the WebAssembly build does not import it. The proxy pairs
+it with the registry on `tool_result` blocks in `compress` mode, and Code Mode
+uses it on oversized execution outputs. Like every S4 transform, its output is
+emitted only after the original is stored.
 
 ## Recovery requirement
 

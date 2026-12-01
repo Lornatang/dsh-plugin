@@ -40,7 +40,7 @@ test('the DSH skill registry serves the voice and its resources', async () => {
   }
 })
 
-test('every skill is available to an explicit user invocation', async () => {
+test('all bundled skills are available except the cloud setup skill', async () => {
   const module = await providerModule()
   const ctx = new Context()
   await ctx.plugin(SkillRegistry)
@@ -48,9 +48,11 @@ test('every skill is available to an explicit user invocation', async () => {
   try {
     const entries = await readdir(root, { withFileTypes: true })
     const catalog = await ctx.skills.list()
+    assert.ok(!catalog.some(item => item.name === 'caveman-setup'))
+    assert.equal(await ctx.skills.get('caveman-setup'), undefined)
     let expected = 0
     for (const entry of entries) {
-      if (!entry.isDirectory()) continue
+      if (!entry.isDirectory() || entry.name === 'caveman-setup') continue
       let original
       try { original = await readFile(new URL(`../vendor/caveman/skills/${entry.name}/SKILL.md`, import.meta.url), 'utf8') } catch (error) {
         if (error.code === 'ENOENT') continue
@@ -64,7 +66,6 @@ test('every skill is available to an explicit user invocation', async () => {
     }
     assert.equal(catalog.length, expected)
     assert.equal(catalog.find(item => item.name === 'cavecrew').invocation.modelInvocable, true)
-    assert.equal(catalog.find(item => item.name === 'caveman-setup').invocation.modelInvocable, true)
     assert.equal(catalog.find(item => item.name === 'investigate-first').invocation.modelInvocable, true)
     assert.equal(catalog.find(item => item.name === 'ultracave').invocation.modelInvocable, false)
     assert.equal(catalog.find(item => item.name === 'megacave').invocation.modelInvocable, false)

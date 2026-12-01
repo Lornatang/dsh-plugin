@@ -7,7 +7,7 @@ const NAMES = [
     'caveman', 'ultracave', 'megacave', 'caveman-help',
     'caveman-commit', 'caveman-review', 'caveman-compress', 'caveman-stats',
     'cavecrew', 'caveman-discover', 'caveman-explore', 'caveman-learn',
-    'caveman-manage', 'caveman-optimize', 'caveman-evidence-review', 'caveman-setup',
+    'caveman-manage', 'caveman-optimize', 'caveman-evidence-review',
     'investigate-first', 'lean-build', 'migration', 'safe-refactor', 'surgical-patch', 'verify-and-stop',
 ];
 async function readSkill(root, name, signal) {

@@ -63,11 +63,33 @@ type Config struct {
 	// no account gate alongside it — local compression runs without a Caveman
 	// account. Subscription rows stay tokens-only and dollar-free regardless.
 	SubscriptionCompress string `yaml:"subscription_compress"`
-	// ToolSchemaStrip selects the tool-schema annotation strip. It is DEFAULT OFF:
-	// only the explicit value "annotations" turns it on, and "", "off", and any
-	// unrecognized value all mean off. The strip changes model-visible bytes, so it
-	// may only default on under the local-wrap clause (recovery + CCR) —
-	// which it does not; it stays an explicit opt-in.
+	// TrimLevel selects the built-in pure-Go trim-2 contextual line-pruning
+	// hybrid tier that pairs with the structural Engine in compress mode.
+	// Empty defaults to "smart_max" under SavingsProfile "max" and "balanced"
+	// under "standard". Explicit values: "off", "conservative", "balanced",
+	// "smart_max", "aggressive", "max". Unknown values fail closed to "off".
+	// Also set via CAVEMAN_TRIM_LEVEL.
+	TrimLevel string `yaml:"trim_level"`
+	// EpochCompact selects aged tool_result epoch compaction in compress mode.
+	// Empty defaults to "ttl_aware" (opportunistic free compaction after prompt-
+	// cache TTL expiry plus conservative short-horizon break-even compaction on
+	// long sessions). "ttl_only" compacts strictly when cache TTL has expired
+	// (zero forced cache busts). "off" and unknown values fail closed to "off".
+	// Also set via CAVEMAN_EPOCH_COMPACT.
+	EpochCompact string `yaml:"epoch_compact"`
+	// SavingsProfile selects a curated multi-provider savings bundle: "max"
+	// (the default in compress mode) or "standard" (the default in every other
+	// mode). "max" additionally enables trim_level smart_max, toolschema_strip:
+	// shrink, canonical-tool-order, anthropic/openai MCP deferral,
+	// turn-effort-step, anthropic-clear-thinking, anthropic-split-cache-ttl, and
+	// gemini-turn-thinking unless individually overridden. Unknown values fail
+	// closed to "standard". Also set via CAVEMAN_SAVINGS_PROFILE.
+	SavingsProfile string `yaml:"savings_profile"`
+	// ToolSchemaStrip selects the tool-catalog rewrite: "annotations" (strip
+	// documentation-only schema keywords) or "shrink" (caveman-shrink catalog
+	// compression). Empty means "shrink" under SavingsProfile "max" and off
+	// otherwise; "off" and any unrecognized value mean off. Also set via
+	// CAVEMAN_TOOLSCHEMA_STRIP.
 	ToolSchemaStrip string `yaml:"toolschema_strip"`
 	// BreakpointPlan selects the cache-breakpoint planner. Empty defaults to
 	// "frontier" so optimization modes need no cache-specific setup. Explicit
@@ -407,6 +429,15 @@ func (c Config) withDefaults() Config {
 	if sub := env.String("CAVEMAN_SUBSCRIPTION_COMPRESS", ""); sub != "" {
 		c.SubscriptionCompress = sub
 	}
+	if trimLevel := env.String("CAVEMAN_TRIM_LEVEL", ""); trimLevel != "" {
+		c.TrimLevel = trimLevel
+	}
+	if epochCompact := env.String("CAVEMAN_EPOCH_COMPACT", ""); epochCompact != "" {
+		c.EpochCompact = epochCompact
+	}
+	if profile := env.String("CAVEMAN_SAVINGS_PROFILE", ""); profile != "" {
+		c.SavingsProfile = profile
+	}
 	if strip := env.String("CAVEMAN_TOOLSCHEMA_STRIP", ""); strip != "" {
 		c.ToolSchemaStrip = strip
 	}
@@ -443,6 +474,47 @@ func (c Config) withDefaults() Config {
 	default:
 		c.SubscriptionCompress = "off"
 	}
+	switch strings.ToLower(strings.TrimSpace(c.SavingsProfile)) {
+	case "":
+		// Compress mode defaults to the cache-safe max savings profile (smart_max
+		// birth pruning + schema shrink + canonical tools + defer + split-TTL +
+		// effort/thinking stepping). Record mode stays standard (pass-through).
+		if c.Mode == "compress" {
+			c.SavingsProfile = "max"
+		} else {
+			c.SavingsProfile = "standard"
+		}
+	case "max":
+		c.SavingsProfile = "max"
+	case "standard":
+		c.SavingsProfile = "standard"
+	default:
+		// Unknown explicit profile fails closed to standard.
+		c.SavingsProfile = "standard"
+	}
+	switch strings.ToLower(strings.TrimSpace(c.TrimLevel)) {
+	case "":
+		if c.SavingsProfile == "max" {
+			c.TrimLevel = "smart_max"
+		} else {
+			c.TrimLevel = "balanced"
+		}
+	case "off", "conservative", "balanced", "smart_max", "aggressive", "max":
+		c.TrimLevel = strings.ToLower(strings.TrimSpace(c.TrimLevel))
+	default:
+		c.TrimLevel = "off"
+	}
+	switch strings.ToLower(strings.TrimSpace(c.EpochCompact)) {
+	case "":
+		c.EpochCompact = "ttl_aware"
+	case "off", "ttl_only", "ttl_aware":
+		c.EpochCompact = strings.ToLower(strings.TrimSpace(c.EpochCompact))
+	default:
+		c.EpochCompact = "off"
+	}
+	if c.SavingsProfile == "max" && c.ToolSchemaStrip == "" {
+		c.ToolSchemaStrip = "shrink"
+	}
 	// Normalize to explicit opt-in modes ("annotations" or "shrink") and one
 	// spelling of off so an unrecognized value can never read as enabled.
 	switch c.ToolSchemaStrip {
@@ -462,6 +534,21 @@ func (c Config) withDefaults() Config {
 	if c.Optimizers == nil {
 		c.Optimizers = map[string]bool{}
 	}
+	if c.SavingsProfile == "max" {
+		for _, id := range []string{
+			"canonical-tool-order",
+			"anthropic-defer-mcp-tools",
+			"openai-defer-mcp-tools",
+			"turn-effort-step",
+			"anthropic-clear-thinking",
+			"anthropic-split-cache-ttl",
+			"gemini-turn-thinking",
+		} {
+			if _, configured := c.Optimizers[id]; !configured {
+				c.Optimizers[id] = true
+			}
+		}
+	}
 	if env.Bool("CAVEMAN_DEFER_MCP_TOOLS", false) {
 		c.Optimizers["anthropic-defer-mcp-tools"] = true
 		c.Optimizers["openai-defer-mcp-tools"] = true
@@ -471,6 +558,13 @@ func (c Config) withDefaults() Config {
 	}
 	if env.Bool("CAVEMAN_TURN_EFFORT", false) {
 		c.Optimizers["turn-effort-step"] = true
+		c.Optimizers["gemini-turn-thinking"] = true
+	}
+	if env.Bool("CAVEMAN_CLEAR_THINKING", false) {
+		c.Optimizers["anthropic-clear-thinking"] = true
+	}
+	if env.Bool("CAVEMAN_SPLIT_CACHE_TTL", false) {
+		c.Optimizers["anthropic-split-cache-ttl"] = true
 	}
 	for _, optimizerID := range []string{"anthropic-cache-breakpoints", "openai-prompt-cache-key", "bedrock-cache-points"} {
 		if _, configured := c.Optimizers[optimizerID]; !configured {

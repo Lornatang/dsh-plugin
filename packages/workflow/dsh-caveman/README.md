@@ -88,7 +88,7 @@ The bundle supplies a `caveman` row. Override only the fields you want to change
 
 ### Voice and usage
 
-Use `/caveman`, `/ultracave`, `/megacave`, `/caveman ultra`, `/caveman wenyan`, `/caveman status`, or `stop caveman`. Mode changes belong to the current session. All 22 Caveman skills are available for explicit invocation; the model can also invoke the skills whose metadata permits it.
+Use `/caveman`, `/ultracave`, `/megacave`, `/caveman ultra`, `/caveman wenyan`, `/caveman status`, or `stop caveman`. Mode changes belong to the current session. All 21 bundled skills support explicit invocation. The model can also invoke skills whose metadata permits it. For Caveman Cloud gateway setup, see the [upstream documentation](https://github.com/JuliusBrussee/caveman/blob/v5.1.0/skills/caveman-setup/SKILL.md).
 
 `defaultMode` accepts `caveman`, `ultracave`, `megacave`, `manual`, or `off`. An explicit profile value wins; otherwise the resolver checks `CAVEMAN_DEFAULT_MODE`, project configuration, and user configuration before falling back to `caveman`.
 
