@@ -1,29 +1,29 @@
 {
-  "version": "0.1.14",
+  "version": "0.1.15",
   "binaries": {
     "linux-x64": {
       "name": "dsh-caveman-learn_linux_amd64",
-      "sha256": "79ca09a3b501b0849491fcefba49bfd66d84a03e56a67aafd2c780969ca5af5d"
+      "sha256": "53aec5987d25e7e91ddc5ff9611f01f15043d93a3e5fe72125718c20e23aacdc"
     },
     "linux-arm64": {
       "name": "dsh-caveman-learn_linux_arm64",
-      "sha256": "e1392a67339d2a4a91b4463b092d88cd3068532aa614d88db6acb250ae85cc86"
+      "sha256": "bd48822d8ba2a11043d4dfb1551bed4ce1bbb6461241bd7d9f303824fa3951a7"
     },
     "darwin-x64": {
       "name": "dsh-caveman-learn_darwin_amd64",
-      "sha256": "755e6384b9f88834c8a962d49c3d1298dd9e6d930d923e1e7109f7f5149a6cc8"
+      "sha256": "c0826e9070b4a958463430cfb1fa09707a576266ff4d8e613c83194452ad5790"
     },
     "darwin-arm64": {
       "name": "dsh-caveman-learn_darwin_arm64",
-      "sha256": "5c8c6f5a5af602130d7beed9b467ac97c4b1e57d10ae1fc138da32a963737130"
+      "sha256": "fbe9a411e8bbd9908c8a1db193ca79f9d4cd6d9c6bc4a4f40efc223b821e5dd2"
     },
     "win32-x64": {
       "name": "dsh-caveman-learn_win32_amd64",
-      "sha256": "01cb0382f2f9edcee6f8eaf44c2141094e656a34d16bdc38b7f20fff4764e2d1"
+      "sha256": "104fe790c49a619f2c7759f96770e9d04ae8a7d50e5b40ab494875e6dedcf7d5"
     },
     "win32-arm64": {
       "name": "dsh-caveman-learn_win32_arm64",
-      "sha256": "079e7abb1350db46f37e3923b502e710fa5c80dde7787b1cb20aed8c07595284"
+      "sha256": "5889bcffe95737eba56d2e43c909f79c24cea49aae4d09133480279749ad7cfc"
     }
   }
 }
