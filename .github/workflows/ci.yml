@@ -35,7 +35,6 @@ jobs:
       matrix: ${{ fromJSON(needs.scope.outputs.matrix) }}
     defaults:
       run:
-        shell: bash
         working-directory: ${{ matrix.package }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,11 +46,11 @@ jobs:
           cache: ${{ !matrix.auditOnly && 'npm' || '' }}
           cache-dependency-path: ${{ matrix.package }}/package-lock.json
       - if: '!matrix.auditOnly'
-        run: |
+        run: >-
           npm ci --no-audit --no-fund ${{ endsWith(matrix.package, '/dsh-security-audit') && '--ignore-scripts' || '' }}
-          npm test
-          git diff --exit-code -- lib
-          if [[ "$PWD" == */dsh-frontgate ]]; then npm run pack:verify; fi
+          && npm test && git diff --exit-code -- lib
+      - if: '!matrix.auditOnly && endsWith(matrix.package, ''/dsh-frontgate'')'
+        run: npm run pack:verify
       - if: matrix.integration == 'dsh'
         env:
           DSH_TEST_INSTALL_DIR: ${{ runner.temp }}/dsh
