@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.21 - 2026-12-02
+
+- Reclaim output validation workers after 60 seconds of inactivity.
+
 ## 0.1.20 - 2026-11-25
 
 - Reuse credential writes, Jira search fallback state, and REST connection cleanup.

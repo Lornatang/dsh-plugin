@@ -10,6 +10,7 @@ const MAX_ACTIVE = 4;
 const MAX_WAITING = 8;
 const MAX_LIVE = 8;
 const MAX_VALIDATION_MS = 5000;
+const IDLE_TTL_MS = 60_000;
 const CANCELLED = 'atlassian: output validation timed out or was cancelled';
 let active = 0;
 const waiting = [];
@@ -40,6 +41,17 @@ const live = new Set();
 const idle = [];
 const schemaIds = new WeakMap();
 let nextSchemaId = 1;
+function removeIdle(entry) {
+    clearTimeout(entry.idleTimer);
+    entry.idleTimer = undefined;
+    const index = idle.indexOf(entry);
+    if (index >= 0)
+        idle.splice(index, 1);
+}
+function retire(entry) {
+    removeIdle(entry);
+    void entry.worker.terminate().catch(() => undefined);
+}
 function spawn() {
     // A retiring worker still counts until it exits. Native schema processing
     // can delay V8's response to terminate(), so do not replace it indefinitely.
@@ -54,9 +66,7 @@ function spawn() {
     worker.on('error', () => { }); // A worker can fail after its caller has cancelled.
     worker.once('exit', () => {
         live.delete(entry);
-        const index = idle.indexOf(entry);
-        if (index >= 0)
-            idle.splice(index, 1);
+        removeIdle(entry);
     });
     return entry;
 }
@@ -109,7 +119,8 @@ export async function validateOutput(schema, value, timeoutMs, caller) {
     try {
         if (signal.aborted)
             throw new Error(CANCELLED);
-        entry = idle.pop() ?? spawn();
+        entry = idle.at(-1) ?? spawn();
+        removeIdle(entry);
         entry.worker.ref();
         result = await runTask(entry, schema, value, signal);
         signal.throwIfAborted();
@@ -119,10 +130,12 @@ export async function validateOutput(schema, value, timeoutMs, caller) {
     finally {
         if (entry) {
             entry.worker.unref();
-            if (result && !result.retire && !signal.aborted)
+            if (result && !result.retire && !signal.aborted) {
+                entry.idleTimer = setTimeout(retire, IDLE_TTL_MS, entry).unref();
                 idle.push(entry);
+            }
             else
-                void entry.worker.terminate().catch(() => undefined);
+                retire(entry);
         }
         const next = waiting.shift();
         if (next)

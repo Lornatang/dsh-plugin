@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.14 - 2026-12-02
+
+- Reclaim output validation workers after 60 seconds of inactivity.
+
 ## 0.1.13 - 2026-11-25
 
 - Share OAuth scope handling and route responses, reuse discovered tool names, and remove unused validation state.

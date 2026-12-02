@@ -7,6 +7,7 @@ export const deferredOutputValidation = {
 };
 const MAX_WORKERS = 4;
 const MAX_WAITERS = 32;
+const IDLE_TTL_MS = 60_000;
 // Bound cleanup waits and abandoned workers in case validation stalls terminate().
 const TERMINATE_GRACE_MS = 1000;
 const MAX_ABANDONED = 8;
@@ -59,6 +60,13 @@ function schemaIdOf(schema) {
 const idle = [];
 let nextTaskId = 1;
 const abandoned = new Set();
+function removeIdle(entry) {
+    clearTimeout(entry.idleTimer);
+    entry.idleTimer = undefined;
+    const index = idle.indexOf(entry);
+    if (index !== -1)
+        idle.splice(index, 1);
+}
 function spawnWorker() {
     const worker = new Worker(new URL('./output-validator-worker.js', import.meta.url), {
         execArgv: [],
@@ -68,18 +76,27 @@ function spawnWorker() {
     worker.unref();
     // Resource-limit errors can arrive after task listeners are removed.
     worker.on('error', () => { });
-    return { worker, retire: false, schemas: new Set() };
+    const entry = { worker, retire: false, schemas: new Set() };
+    worker.once('exit', () => {
+        entry.retire = true;
+        removeIdle(entry);
+        abandoned.delete(worker);
+    });
+    return entry;
 }
 async function retireWorker(entry) {
+    removeIdle(entry);
     const { worker } = entry;
+    if (worker.threadId === -1)
+        return;
     abandoned.add(worker);
-    const forget = () => { abandoned.delete(worker); };
-    const termination = worker.terminate().then(forget, forget);
+    const termination = worker.terminate().catch(() => undefined);
     let grace;
     const expired = new Promise((resolve) => { grace = setTimeout(resolve, TERMINATE_GRACE_MS); grace.unref(); });
     await Promise.race([termination, expired]);
     if (grace)
         clearTimeout(grace);
+    worker.unref();
 }
 class InvalidOutput extends Error {
 }
@@ -143,7 +160,8 @@ export async function validateOutput(schema, value, timeoutMs, signal) {
     try {
         if (combined.aborted)
             throw new Error('github: output validation timed out or was cancelled');
-        entry = idle.pop() ?? spawnWorker();
+        entry = idle.at(-1) ?? spawnWorker();
+        removeIdle(entry);
         try {
             await runTask(entry, schema, schemaIdOf(schema), value, combined);
             healthy = true;
@@ -158,12 +176,14 @@ export async function validateOutput(schema, value, timeoutMs, signal) {
         }
     }
     finally {
-        const keep = entry !== undefined && healthy && !entry.retire;
-        if (entry && keep)
-            idle.push(entry);
+        const idleEntry = entry && healthy && !entry.retire ? entry : undefined;
+        if (idleEntry) {
+            idle.push(idleEntry);
+            idleEntry.idleTimer = setTimeout(() => { void retireWorker(idleEntry); }, IDLE_TTL_MS).unref();
+        }
         // Release the slot before waiting for worker termination.
         release();
-        if (entry && !keep)
+        if (entry && !idleEntry)
             await retireWorker(entry);
     }
 }

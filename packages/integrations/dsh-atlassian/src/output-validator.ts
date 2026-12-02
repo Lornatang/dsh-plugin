@@ -13,6 +13,7 @@ const MAX_ACTIVE = 4
 const MAX_WAITING = 8
 const MAX_LIVE = 8
 const MAX_VALIDATION_MS = 5000
+const IDLE_TTL_MS = 60_000
 const CANCELLED = 'atlassian: output validation timed out or was cancelled'
 
 let active = 0
@@ -37,12 +38,24 @@ async function acquire(signal: AbortSignal): Promise<void> {
   })
 }
 
-interface Entry { worker: Worker; schemas: Set<number> }
+interface Entry { worker: Worker; schemas: Set<number>; idleTimer?: NodeJS.Timeout }
 interface Result { valid: boolean; error?: string; cached?: boolean; retire?: boolean }
 const live = new Set<Entry>()
 const idle: Entry[] = []
 const schemaIds = new WeakMap<object, number>()
 let nextSchemaId = 1
+
+function removeIdle(entry: Entry): void {
+  clearTimeout(entry.idleTimer)
+  entry.idleTimer = undefined
+  const index = idle.indexOf(entry)
+  if (index >= 0) idle.splice(index, 1)
+}
+
+function retire(entry: Entry): void {
+  removeIdle(entry)
+  void entry.worker.terminate().catch(() => undefined)
+}
 
 function spawn(): Entry {
   // A retiring worker still counts until it exits. Native schema processing
@@ -57,8 +70,7 @@ function spawn(): Entry {
   worker.on('error', () => {}) // A worker can fail after its caller has cancelled.
   worker.once('exit', () => {
     live.delete(entry)
-    const index = idle.indexOf(entry)
-    if (index >= 0) idle.splice(index, 1)
+    removeIdle(entry)
   })
   return entry
 }
@@ -100,7 +112,8 @@ export async function validateOutput(schema: object, value: unknown, timeoutMs: 
   let result: Result | undefined
   try {
     if (signal.aborted) throw new Error(CANCELLED)
-    entry = idle.pop() ?? spawn()
+    entry = idle.at(-1) ?? spawn()
+    removeIdle(entry)
     entry.worker.ref()
     result = await runTask(entry, schema, value, signal)
     signal.throwIfAborted()
@@ -108,8 +121,10 @@ export async function validateOutput(schema: object, value: unknown, timeoutMs: 
   } finally {
     if (entry) {
       entry.worker.unref()
-      if (result && !result.retire && !signal.aborted) idle.push(entry)
-      else void entry.worker.terminate().catch(() => undefined)
+      if (result && !result.retire && !signal.aborted) {
+        entry.idleTimer = setTimeout(retire, IDLE_TTL_MS, entry).unref()
+        idle.push(entry)
+      } else retire(entry)
     }
     const next = waiting.shift()
     if (next) next.resume()

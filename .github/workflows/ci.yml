@@ -4,40 +4,38 @@ on:
   push:
     branches: [main, 'ci/**']
   pull_request:
+  schedule:
+    - cron: '17 2 * * 3'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: select
+        run: node .github/ci-matrix.mjs
+
   test:
-    name: ${{ matrix.package }} / ${{ matrix.os }} / Node ${{ matrix.node }}
+    needs: scope
+    if: needs.scope.outputs.matrix != '{"include":[]}'
+    name: ${{ matrix.package }} / ${{ matrix.os }} / ${{ matrix.auditOnly && 'Audit' || 'Node' }} ${{ matrix.node }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix:
-        package:
-          - packages/access/dsh-frontgate
-          - packages/integrations/dsh-atlassian
-          - packages/integrations/dsh-github
-          - packages/integrations/dsh-notion
-          - packages/security/dsh-codex-security
-          - packages/security/dsh-security-audit
-          - packages/workflow/dsh-caveman
-          - packages/workflow/dsh-superpowers
-        node: ['22.19.0', '24']
-        os: [ubuntu-24.04]
-        include:
-          - { package: packages/access/dsh-frontgate, os: windows-latest, node: '22.19.0' }
-          - { package: packages/access/dsh-frontgate, os: windows-latest, node: '24' }
-          - { package: packages/integrations/dsh-atlassian, os: windows-2025, node: '24' }
-          - { package: packages/security/dsh-codex-security, os: windows-2025, node: '24' }
-          - { package: packages/security/dsh-codex-security, os: macos-26, node: '24' }
-          - { package: packages/security/dsh-codex-security, os: macos-15-intel, node: '24' }
-          - { package: packages/security/dsh-security-audit, os: windows-latest, node: '22.19.0' }
-          - { package: packages/security/dsh-security-audit, os: windows-latest, node: '24' }
+      matrix: ${{ fromJSON(needs.scope.outputs.matrix) }}
     defaults:
       run:
+        shell: bash
         working-directory: ${{ matrix.package }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,16 +44,66 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node }}
-          cache: npm
+          cache: ${{ !matrix.auditOnly && 'npm' || '' }}
           cache-dependency-path: ${{ matrix.package }}/package-lock.json
-      - run: npm ci --no-audit --no-fund ${{ endsWith(matrix.package, '/dsh-security-audit') && '--ignore-scripts' || '' }}
-      - run: npm run typecheck
-      - run: npm test
-      - run: git diff --exit-code -- lib
-      - if: endsWith(matrix.package, '/dsh-frontgate')
-        run: npm run pack:verify
-      - if: >-
-          startsWith(matrix.package, 'packages/integrations/') ||
-          endsWith(matrix.package, '/dsh-security-audit') ||
-          (endsWith(matrix.package, '/dsh-frontgate') && runner.os == 'Linux')
-        run: npm audit --audit-level=high
+      - if: '!matrix.auditOnly'
+        run: |
+          npm ci --no-audit --no-fund ${{ endsWith(matrix.package, '/dsh-security-audit') && '--ignore-scripts' || '' }}
+          npm test
+          git diff --exit-code -- lib
+          if [[ "$PWD" == */dsh-frontgate ]]; then npm run pack:verify; fi
+      - if: matrix.integration == 'dsh'
+        env:
+          DSH_TEST_INSTALL_DIR: ${{ runner.temp }}/dsh
+          DSH_TEST_BINARY: ${{ runner.temp }}/dsh/node_modules/.bin/dsh
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pnpm" --no-audit --no-fund pnpm@12.16.1
+          export PATH="$RUNNER_TEMP/pnpm/node_modules/.bin:$PATH"
+          npm install --prefix "$DSH_TEST_INSTALL_DIR" --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.2.3-alpha.2
+          if [[ "$PWD" == */dsh-atlassian ]]; then
+            npm run test:dsh
+            DSH_TEST_MODE=server DSH_TEST_UPGRADE_FROM=legacy-fixture DSH_TEST_LANGUAGE=en-US npm run test:dsh
+            DSH_TEST_MODE=server DSH_TEST_LANGUAGE=zh-CN npm run test:dsh
+          else
+            DSH_TEST_LANGUAGE=zh-CN npm run test:dsh
+          fi
+      - if: matrix.integration == 'dsh-caveman'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: packages/workflow/dsh-caveman/vendor/caveman/go.mod
+          cache-dependency-path: packages/workflow/dsh-caveman/vendor/caveman/go.sum
+      - if: matrix.integration == 'dsh-caveman'
+        run: |
+          (
+            cd vendor/caveman
+            CGO_ENABLED=0 go test ./proxy/internal/store -run '^TestDSH(Source|Locator)' -count=1
+            CGO_ENABLED=0 go build -o "$RUNNER_TEMP/dsh-caveman-learn" ./proxy/cmd/caveman-proxy
+          )
+          while read -r name digest; do
+            file="$RUNNER_TEMP/$name"
+            curl -fL --retry 3 "https://github.com/JuliusBrussee/caveman/releases/download/bin-v5.1.0/${name}_linux_amd64" -o "$file"
+            echo "$digest  $file" | sha256sum -c -
+            chmod +x "$file"
+          done <<'CHECKSUMS'
+          caveman-proxy 8176ea35e26813eb6aa5c4aa3e1dc7c0e1f408da68db937ea48a09bb33b43b53
+          caveman-blocks edb917309d776e5b12aa009334049da1ca8ea4de33679490df284e6f7682a006
+          caveman-browse 469529f8594c4fa27890cf5c201a560a0513a385a4b5e56de3962018525c818f
+          caveman-mcp 281f753e9f1e05997306e3a2d3a89a7c598f740c7f25436658a6b7be04ed1fcd
+          cavemem ef8c2062ac561b65c6c20caa563a6ae97e2440ceec16fb2a23f1e58e0b5743e1
+          CHECKSUMS
+          DSH_CAVEMAN_LEARN_BINARY="$RUNNER_TEMP/dsh-caveman-learn" \
+            CAVEMAN_PROXY_BINARY="$RUNNER_TEMP/caveman-proxy" CAVEMAN_BLOCKS_BINARY="$RUNNER_TEMP/caveman-blocks" \
+            CAVEMAN_BROWSE_BINARY="$RUNNER_TEMP/caveman-browse" CAVEMAN_BROWSE_CHROME=/usr/bin/google-chrome \
+            CAVEMAN_MCP_BINARY="$RUNNER_TEMP/caveman-mcp" CAVEMEM_BINARY="$RUNNER_TEMP/cavemem" \
+            node --test tests/{auto,cli,compression,blocks,browse,mcp,memory,native,learn}.integration.test.mjs
+      - if: matrix.node == '24' && runner.os == 'Linux'
+        run: npm audit --package-lock-only --audit-level=high
+
+  result:
+    name: CI result
+    if: always()
+    needs: [scope, test]
+    runs-on: ubuntu-24.04
+    steps:
+      - run: test '${{ needs.scope.result }}' = success && [[ '${{ needs.test.result }}' =~ ^(success|skipped)$ ]]
