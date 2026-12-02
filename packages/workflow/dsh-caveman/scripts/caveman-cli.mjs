@@ -4,18 +4,21 @@ import { constants } from 'node:os'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 
-const require = createRequire(import.meta.url)
-const cli = join(dirname(require.resolve('@caveman-ai/cli/package.json')), 'dist', 'index.js')
+const cli = join(dirname(createRequire(import.meta.url).resolve('@caveman-ai/cli/package.json')), 'dist', 'index.js')
 const args = process.argv.slice(2)
-let learnBinary
-if (args[0] === 'learn' && !['--help', '-h', 'help'].includes(args[1])) {
-  try { learnBinary = await (await import('./learn-binary.mjs')).resolveLearnBinary() }
-  catch (error) { console.error(`dsh-caveman: ${error.message}`); process.exit(1) }
+const startBundled = args[0] === 'start' && !process.env.CAVEMAN_PROXY_BIN
+let proxyBinary
+if ((args[0] === 'learn' || startBundled) && !['--help', '-h', 'help'].includes(args[1])) {
+  try { proxyBinary = await (await import('./learn-binary.mjs')).resolveLearnBinary() }
+  catch (error) {
+    console.error(`dsh-caveman: ${error.message}`)
+    if (args[0] === 'learn') process.exit(1)
+  }
 }
-const direct = learnBinary && args[1] === 'locate'
-const child = spawn(direct ? learnBinary : process.execPath, direct ? args : [cli, ...args], {
+const direct = proxyBinary && args[0] === 'learn' && args[1] === 'locate'
+const child = spawn(direct ? proxyBinary : process.execPath, direct ? args : [cli, ...args], {
   stdio: 'inherit', windowsHide: true,
-  env: learnBinary ? { ...process.env, CAVEMAN_PROXY_BIN: learnBinary } : process.env,
+  env: proxyBinary ? { ...process.env, CAVEMAN_PROXY_BIN: proxyBinary } : process.env,
 })
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

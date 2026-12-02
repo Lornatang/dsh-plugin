@@ -26,8 +26,7 @@ type preparedChoice struct {
 	keyID  string
 }
 
-// screen is a segment's reason to be left alone before any lookup; "" makes it
-// a candidate.
+// screen returns a skip reason before looking up a choice.
 func (r *Runtime) screen(req OptimizeRequest, s Segment) string {
 	switch {
 	case req.Mode == "record" || r.cfg.Mode == "record":
@@ -44,16 +43,13 @@ func (r *Runtime) screen(req OptimizeRequest, s Segment) string {
 	return ""
 }
 
-// prepareChoice does a segment's Engine work, outside any transaction. reason
-// is its screen result; chosen and owned are the scope's choices and the
-// authority's originals as optimize's snapshot read them.
+// prepareChoice computes replacements outside the write lock. DSH skips
+// replacements that do not shrink the original UTF-8 content.
 func (r *Runtime) prepareChoice(ctx context.Context, auth string, req OptimizeRequest, s Segment, reason string, chosen map[string]store.MiddlewareChoice, owned map[string]store.StoredOriginal) (preparedChoice, error) {
-	p := preparedChoice{reason: reason}
-	if p.reason != "" {
-		p.before = r.counter.Count([]byte(s.Content))
-		return p, nil
+	if reason != "" {
+		return preparedChoice{reason: reason, before: r.counter.Count([]byte(s.Content))}, nil
 	}
-	p.eligible = true
+	p := preparedChoice{eligible: true}
 	if c, ok := chosen[choiceKey(s)]; ok {
 		p.handle = c.Handle
 		if json.Unmarshal(c.Payload, &p.replacement) != nil {
@@ -66,7 +62,10 @@ func (r *Runtime) prepareChoice(ctx context.Context, auth string, req OptimizeRe
 			p.eligible, p.reason = false, CodeUnknownCapability
 			return p, nil
 		}
-		if r.verifyOriginal(p.handle, r.held(owned, s.SHA256), s.SHA256) != nil {
+		if len(p.replacement.Text) >= len(s.Content) {
+			return preparedChoice{reason: ReasonNotSmaller, before: p.before}, nil
+		}
+		if err := r.verifyOriginal(p.handle, r.held(owned, s.SHA256), s.SHA256); err != nil {
 			if p.handle != "" {
 				// A protocol 1.0 grant recovers only from CCR, which lost it:
 				// this segment goes unreplaced, the rest of the request does not.
@@ -77,7 +76,6 @@ func (r *Runtime) prepareChoice(ctx context.Context, auth string, req OptimizeRe
 			// cannot open (rotated away, plaintext under a keyring). The
 			// request carries the content, verified against the choice's
 			// digest: the choice is kept and publish stores it again.
-			var err error
 			if p.sealed, p.keyID, err = r.cfg.Keys.seal(auth, s.SHA256, []byte(s.Content)); err != nil {
 				return p, err
 			}
@@ -104,18 +102,16 @@ func (r *Runtime) prepareChoice(ctx context.Context, auth string, req OptimizeRe
 	if err != nil {
 		return p, err
 	}
-	if result.TokensAfter >= result.TokensBefore {
+	if len(result.Output) >= len(s.Content) || result.TokensAfter >= result.TokensBefore {
 		p.reason = ReasonNotSmaller
 		return p, nil
 	}
 	random := make([]byte, 24)
-	if _, err := rand.Read(random); err != nil {
-		return p, err
-	}
+	rand.Read(random)
 	grant := "cmw_" + hex.EncodeToString(random)
 	text := "[caveman: shortened; exact original via caveman_retrieve handle=" + grant + "]\n" + string(result.Output)
 	after := r.counter.Count([]byte(text))
-	if after >= result.TokensBefore {
+	if len(text) >= len(s.Content) || after >= result.TokensBefore {
 		p.reason = ReasonNotSmaller
 		return p, nil
 	}
@@ -160,11 +156,11 @@ func (r *Runtime) publishChoice(req OptimizeRequest, s Segment, p preparedChoice
 		if !slices.Contains(req.Policy.Transforms, existing.TransformID) {
 			return Replacement{}, CodeUnknownCapability, nil
 		}
-		// Usually already checked outside the write lock. Only a different
-		// first writer needs a fresh check here.
+		if len(existing.Text) >= len(s.Content) {
+			return Replacement{}, ReasonNotSmaller, nil
+		}
+		// Recheck only a different first writer. p.sealed can restore its original.
 		if c.Handle != p.handle || existing.SHA256 != p.replacement.SHA256 {
-			// p.sealed is this request's copy of the original: publish stores it
-			// for a choice whose own copy is unusable.
 			if err := r.verifyOriginal(c.Handle, r.held(owned, s.SHA256) || p.sealed != nil, s.SHA256); err != nil {
 				return Replacement{}, "", err
 			}
@@ -176,8 +172,5 @@ func (r *Runtime) publishChoice(req OptimizeRequest, s Segment, p preparedChoice
 	if p.replacement.Reused {
 		return Replacement{}, "", Failure{ReasonCacheStateUnavailable}
 	}
-	if p.reason != "" {
-		return Replacement{}, p.reason, nil
-	}
-	return p.replacement, "", nil
+	return p.replacement, p.reason, nil
 }

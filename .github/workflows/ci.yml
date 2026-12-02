@@ -77,7 +77,7 @@ jobs:
           (
             cd vendor/caveman
             CGO_ENABLED=0 go test ./proxy/internal/store -run '^TestDSH(Source|Locator)' -count=1
-            CGO_ENABLED=0 go build -o "$RUNNER_TEMP/dsh-caveman-learn" ./proxy/cmd/caveman-proxy
+            CGO_ENABLED=1 go build -tags netgo,osusergo -ldflags "-X main.version=$(cat packages/cli/BINARY_RELEASE)" -o "$RUNNER_TEMP/dsh-caveman-learn" ./proxy/cmd/caveman-proxy
           )
           while read -r name digest; do
             file="$RUNNER_TEMP/$name"
@@ -85,14 +85,13 @@ jobs:
             echo "$digest  $file" | sha256sum -c -
             chmod +x "$file"
           done <<'CHECKSUMS'
-          caveman-proxy 8176ea35e26813eb6aa5c4aa3e1dc7c0e1f408da68db937ea48a09bb33b43b53
           caveman-blocks edb917309d776e5b12aa009334049da1ca8ea4de33679490df284e6f7682a006
           caveman-browse 469529f8594c4fa27890cf5c201a560a0513a385a4b5e56de3962018525c818f
           caveman-mcp 281f753e9f1e05997306e3a2d3a89a7c598f740c7f25436658a6b7be04ed1fcd
           cavemem ef8c2062ac561b65c6c20caa563a6ae97e2440ceec16fb2a23f1e58e0b5743e1
           CHECKSUMS
           DSH_CAVEMAN_LEARN_BINARY="$RUNNER_TEMP/dsh-caveman-learn" \
-            CAVEMAN_PROXY_BINARY="$RUNNER_TEMP/caveman-proxy" CAVEMAN_BLOCKS_BINARY="$RUNNER_TEMP/caveman-blocks" \
+            CAVEMAN_PROXY_BINARY="$RUNNER_TEMP/dsh-caveman-learn" CAVEMAN_BLOCKS_BINARY="$RUNNER_TEMP/caveman-blocks" \
             CAVEMAN_BROWSE_BINARY="$RUNNER_TEMP/caveman-browse" CAVEMAN_BROWSE_CHROME=/usr/bin/google-chrome \
             CAVEMAN_MCP_BINARY="$RUNNER_TEMP/caveman-mcp" CAVEMEM_BINARY="$RUNNER_TEMP/cavemem" \
             node --test tests/{auto,cli,compression,blocks,browse,mcp,memory,native,learn}.integration.test.mjs

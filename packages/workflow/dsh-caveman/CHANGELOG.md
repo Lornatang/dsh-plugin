@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.16 - 2026-12-02
+
+- Start the verified DSH proxy and skip individual fresh or cached replacements that do not shrink in UTF-8 so the rest of the batch can still be compressed.
+
 ## 0.1.15 - 2026-12-01
 
 - Remove the Caveman Cloud setup skill from the DSH catalog and the npm package. Link to the upstream documentation for gateway setup.

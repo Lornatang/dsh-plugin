@@ -116,7 +116,7 @@ npx @lornatang/dsh-caveman tools config set think.mode compress
 npx @lornatang/dsh-caveman start
 ```
 
-保持最后一条命令运行。`input` 模块启用时，插件会发现回环地址上的运行时，并在发送工具内容前验证其本地运行状态。将 `inputCompression` 设为 `false` 可以关闭；也可在 profile 中显式指定 middleware 地址：
+保持最后一条命令运行。默认使用 `learn` 分发的同一份 SHA-256 校验代理，逐条跳过 UTF-8 字节数未减少的替换。升级后需重启正在运行的代理。`input` 模块启用时，插件会在发送工具内容前验证回环监听器的本地运行状态。可用 `inputCompression: false` 关闭压缩，也可在 profile 中指定 middleware 地址。
 
 ```yaml
 - id: caveman

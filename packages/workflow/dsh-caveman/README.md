@@ -116,7 +116,7 @@ npx @lornatang/dsh-caveman tools config set think.mode compress
 npx @lornatang/dsh-caveman start
 ```
 
-Keep the last command running. With the `input` module enabled, the plugin detects its loopback listener and verifies it against the runtime's local run-state before sending tool content. Set `inputCompression: false` to turn this off. To explicitly use a configured middleware endpoint, set:
+Keep the last command running. By default it uses the SHA-256-verified proxy distributed for `learn`, which skips individual replacements that do not shrink in UTF-8. Restart a running proxy after upgrading. With the `input` module enabled, the plugin verifies the loopback listener against the local run-state before sending tool content. Set `inputCompression: false` to turn this off. To use a configured middleware endpoint, set:
 
 ```yaml
 - id: caveman
