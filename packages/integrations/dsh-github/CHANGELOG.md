@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.15 - 2026-12-08
+
+- Request the `context` and `users` toolsets by default, matching GitHub's default toolset, so profile and team tools such as `get_me` are available.
+
 ## 0.1.14 - 2026-12-02
 
 - Reclaim output validation workers after 60 seconds of inactivity.

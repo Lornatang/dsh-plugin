@@ -56,7 +56,7 @@ For a headless host, configure `credentialSource: env` and provide `GITHUB_TOKEN
 | `GET /plugins/github/status`, `POST /plugins/github/connect`, `POST /plugins/github/cancel` and `POST /plugins/github/disconnect` | host entry, `src/routes.ts` |
 | `<profile>/data/dsh-github-<serverName>-<hash>.json` | host entry, `src/store.ts` |
 
-The default toolsets are `repos,issues,pull_requests,actions`. Their actual tools can change on GitHub's side and are also affected by account permissions and GitHub policies. With suitable permissions, an agent can read files, create or update files, push a group of files, create a pull request, or inspect an issue and its checks. For large local repositories, normal Git operations may be a better fit than passing file contents through MCP tools.
+The default toolsets are `context,repos,issues,pull_requests,users,actions`. Their actual tools can change on GitHub's side and are also affected by account permissions and GitHub policies. With suitable permissions, an agent can read files, create or update files, push a group of files, create a pull request, or inspect an issue and its checks. For large local repositories, normal Git operations may be a better fit than passing file contents through MCP tools.
 
 Tools are named `mcp__github__<name>`. Characters outside letters, digits, hyphen and underscore become underscores; a changed or overlong name is shortened and receives a twelve-character SHA-256 suffix. The bridge uses the server's descriptions and input schemas. It validates declared structured output, renders text blocks as text, and represents other content blocks by type. A server error fails the call. Active GitHub credentials are redacted from tool output and error messages in a single pass when their exact values appear.
 
@@ -78,7 +78,7 @@ The bundled row sets the defaults below. A profile can override them in its patc
   config:
     serverName: github
     url: 'https://api.githubcopilot.com/mcp/'
-    toolsets: 'repos,issues,pull_requests,actions'
+    toolsets: 'context,repos,issues,pull_requests,users,actions'
     readOnly: false
     credentialSource: saved
     oauthClientId: 'Ov23liyuutYTU29KMjVg'
@@ -90,7 +90,7 @@ The bundled row sets the defaults below. A profile can override them in its patc
 | `serverName` | `github` | Tool namespace and credential identity; 1–64 letters, numbers, hyphens or underscores. |
 | `url` | `https://api.githubcopilot.com/mcp/` | GitHub MCP endpoint. HTTPS is required except for loopback HTTP. |
 | `toolCallTimeoutMs` | `60000` | Connection, discovery and tool-call timeout in milliseconds. |
-| `toolsets` | `repos,issues,pull_requests,actions` | Comma-separated toolsets passed in `X-MCP-Toolsets`. |
+| `toolsets` | `context,repos,issues,pull_requests,users,actions` | Comma-separated toolsets passed in `X-MCP-Toolsets`. |
 | `readOnly` | `false` | Send `X-MCP-Readonly: true` to request only read tools. |
 | `credentialSource` | `saved` | `saved`, `env` (`GITHUB_TOKEN`), or `gh` (GitHub CLI). |
 | `oauthClientId` | bundled app ID | Public client ID of the device-flow-enabled GitHub OAuth app. `DSH_GITHUB_OAUTH_CLIENT_ID` is used when this field is empty. |

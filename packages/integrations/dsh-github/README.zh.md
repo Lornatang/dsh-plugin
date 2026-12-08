@@ -56,7 +56,7 @@ dsh plugin --profile <name> remove @lornatang/dsh-github
 | `GET /plugins/github/status`、`POST /plugins/github/connect`、`POST /plugins/github/cancel`、`POST /plugins/github/disconnect` | 宿主入口，`src/routes.ts` |
 | `<profile>/data/dsh-github-<serverName>-<hash>.json` | 宿主入口，`src/store.ts` |
 
-默认工具集为 `repos,issues,pull_requests,actions`。实际工具可由 GitHub 更新，也受账号权限和 GitHub 策略影响。在权限允许时，agent 可以读取文件、创建或更新文件、批量推送文件、创建 PR，以及查看 Issue 和检查结果。大型本地仓库通常更适合使用普通 Git 操作，而不是把文件内容通过 MCP 工具传递。
+默认工具集为 `context,repos,issues,pull_requests,users,actions`。实际工具可由 GitHub 更新，也受账号权限和 GitHub 策略影响。在权限允许时，agent 可以读取文件、创建或更新文件、批量推送文件、创建 PR，以及查看 Issue 和检查结果。大型本地仓库通常更适合使用普通 Git 操作，而不是把文件内容通过 MCP 工具传递。
 
 工具名遵循 `mcp__github__<name>`。字母、数字、连字符和下划线之外的字符会变成下划线；发生替换或名称过长时会截短并附加十二位 SHA-256 后缀。描述与输入 schema 来自服务端。桥接会校验声明的结构化输出，把文本块作为文本渲染，其余内容块显示类型占位符；服务端报错会使调用失败。工具输出或错误消息中若出现当前 GitHub 令牌的完整值，会被遮蔽。
 
@@ -78,7 +78,7 @@ dsh plugin --profile <name> remove @lornatang/dsh-github
   config:
     serverName: github
     url: 'https://api.githubcopilot.com/mcp/'
-    toolsets: 'repos,issues,pull_requests,actions'
+    toolsets: 'context,repos,issues,pull_requests,users,actions'
     readOnly: false
     credentialSource: saved
     oauthClientId: 'Ov23liyuutYTU29KMjVg'
@@ -89,7 +89,7 @@ dsh plugin --profile <name> remove @lornatang/dsh-github
 | `serverName` | `github` | 工具前缀与凭据身份；1–64 个字母、数字、连字符或下划线。 |
 | `url` | `https://api.githubcopilot.com/mcp/` | GitHub MCP 端点；除回环 HTTP 外必须使用 HTTPS。 |
 | `toolCallTimeoutMs` | `60000` | 连接、发现和工具调用的超时毫秒数。 |
-| `toolsets` | `repos,issues,pull_requests,actions` | 通过 `X-MCP-Toolsets` 传给服务端的逗号分隔工具集。 |
+| `toolsets` | `context,repos,issues,pull_requests,users,actions` | 通过 `X-MCP-Toolsets` 传给服务端的逗号分隔工具集。 |
 | `readOnly` | `false` | 发送 `X-MCP-Readonly: true`，请求服务端仅提供只读工具。 |
 | `credentialSource` | `saved` | `saved`、`env`（`GITHUB_TOKEN`）或 `gh`（GitHub CLI）。 |
 | `oauthClientId` | 内置应用 ID | 已启用设备授权的 GitHub OAuth 应用公开 Client ID；为空时读取 `DSH_GITHUB_OAUTH_CLIENT_ID`。 |
