@@ -380,6 +380,30 @@ test('sealed evidence remains unchanged and output documents satisfy their schem
       const validate = ajv.compile(schema)
       assert.equal(validate(JSON.parse(await readFile(file, 'utf8'))), true, JSON.stringify(validate.errors))
     }
+    assert.equal(typeof manifest.scan.completedAt, 'string')
+    assert.equal(manifest.scan.sealedAt, undefined)
+    assert.equal(complete.completedAt, manifest.scan.completedAt)
+    const report = await readFile(complete.reportPath, 'utf8')
+    assert.match(report, /\| Completed \|/)
+    assert.doesNotMatch(report, /\| Sealed \|/)
+    const reread = await f.service.getScan({ scanId: scan.scanId })
+    assert.equal(reread.manifest.completedAt, manifest.scan.completedAt)
+  } finally { await f.cleanup() }
+})
+
+test('a legacy sealedAt manifest remains readable after the field was removed', async () => {
+  const f = await fixture()
+  try {
+    const scan = await f.service.startScan({ targetPath: f.target }, 'standard')
+    await f.service.recordScanDraft({ scanId: scan.scanId, ...draft() })
+    const completed = await f.service.completeScan({ scanId: scan.scanId })
+    const manifest = JSON.parse(await readFile(completed.manifestPath, 'utf8'))
+    manifest.scan.sealedAt = manifest.scan.completedAt
+    await writeFile(completed.manifestPath, JSON.stringify(manifest))
+    const result = await f.service.getScan({ scanId: scan.scanId })
+    assert.equal(result.scan.status, 'completed')
+    assert.equal(result.manifest.completedAt, manifest.scan.completedAt)
+    assert.deepEqual(result.findings, [])
   } finally { await f.cleanup() }
 })
 

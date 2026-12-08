@@ -28,6 +28,6 @@ Use a disposable DSH home rather than a working profile. Generate a tarball with
 
 Findings, coverage and manifest documents are validated against `schemas/` by the host before sealing. The regression suite independently validates generated examples and checks the SHA-256 digest of a sealed supporting artifact. Check a complete manual review as well when changing the workflow: account for each bound diff file, compare only compatible completed scans, and verify that attempted post-completion writes fail.
 
-For an optional interoperability check, set `CODEX_SECURITY_REFERENCE_ROOT` to the official Codex Security plugin directory and run `npm test` with Python available on `PATH`. The tests pass generated Standard and Deep scan artifacts to the official `scripts/validate_scan_contract.py`. The latest checked source is the plugin shipped with OpenAI CLI 0.11.0.
+For an optional interoperability check, set `CODEX_SECURITY_REFERENCE_ROOT` to the official Codex Security plugin directory and run `npm test` with Python available on `PATH`. The tests pass generated Standard and Deep scan artifacts to the official `scripts/validate_scan_contract.py`. The latest checked source is the plugin shipped with OpenAI CLI 0.12.1.
 
 A green build confirms the exercised behavior. It does not establish that an agent actually reviewed every claimed surface or that the target has no vulnerabilities.

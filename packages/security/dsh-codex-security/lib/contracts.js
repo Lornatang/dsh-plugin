@@ -335,7 +335,7 @@ export function renderReport(scan, findings, coverage, options) {
     push('| Scan | ' + scan.scanId + ' |');
     push('| Mode | ' + scan.mode + ' |');
     push('| Status | completed |');
-    push('| Sealed | ' + options.sealedAt + ' |');
+    push('| Completed | ' + options.completedAt + ' |');
     push('| Target | ' + scan.target.kind + ' |');
     push('| Revision | ' + (scan.target.revision ?? '(no git revision)') + ' |');
     if (scan.target.baseRevision)

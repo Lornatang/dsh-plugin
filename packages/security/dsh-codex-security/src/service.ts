@@ -1008,10 +1008,10 @@ export class SecurityService {
     }
     const threatModel = draft.input.threatModel ?? record.threatModel
     if (threatModel !== undefined) validateThreatModel(threatModel)
-    const sealedAt = nowIso()
+    const completedAt = nowIso()
     const findingsDocument = buildFindingsDocument(scanId, findings)
     const sarif = toSarif(record, findings)
-    const report = renderReport(record, findings, coverage, { sealedAt, threatModel })
+    const report = renderReport(record, findings, coverage, { completedAt, threatModel })
     validateFindingEvidence(findings)
     assertArtifactContract('findings', findingsDocument)
     assertArtifactContract('coverage', coverage)
@@ -1044,8 +1044,7 @@ export class SecurityService {
         producer: PRODUCER,
         status: 'completed',
         startedAt: record.progress.startedAt,
-        completedAt: sealedAt,
-        sealedAt,
+        completedAt,
         target: {
           kind: record.target.kind,
           targetId: record.target.targetId,
@@ -1088,10 +1087,10 @@ export class SecurityService {
       await writeJsonAtomic(join(stageDir, 'scan-manifest.json'), manifest)
       updated = await this.store.update(scanId, (current) => {
         current.status = 'completed'
-        current.completedAt = sealedAt
+        current.completedAt = completedAt
         current.findingsCount = findings.length
         current.severityCounts = counts
-        current.artifacts = record.artifacts.map((entry) => ({ ...entry, createdAt: sealedAt }))
+        current.artifacts = record.artifacts.map((entry) => ({ ...entry, createdAt: completedAt }))
         current.policy = policy
         current.warnings = warnings
         current.progress.phase = 'completed'
@@ -1118,7 +1117,7 @@ export class SecurityService {
       ok: true,
       scanId,
       status: 'completed',
-      sealedAt,
+      completedAt,
       ...(migratedDraftIds ? { migratedDraftIds } : {}),
       findingsCount: findings.length,
       severityCounts: counts,
@@ -1206,7 +1205,7 @@ export class SecurityService {
       findings,
       coverage: coverage ?? null,
       manifest: manifest ? {
-        sealedAt: sealedScan?.['sealedAt'] ?? null,
+        completedAt: sealedScan?.['completedAt'] ?? null,
         artifactCount: Array.isArray(sealedArtifacts) ? sealedArtifacts.length : 0,
         status: sealedScan?.['status'] ?? null,
       } : null,
@@ -1339,7 +1338,7 @@ export class SecurityService {
     const stored = await readFullText(join(dir, 'report.md'))
     if (stored) return { content: stored, mediaType: 'text/markdown', filename: scanId + '.md', count: findings.length, policy }
     const coverage = await readJson<CoverageDocument>(join(dir, 'coverage.json')) ?? buildCoverage(record, { surfaces: [] })
-    return { content: renderReport(record, findings, coverage, { sealedAt: record.completedAt ?? nowIso() }), mediaType: 'text/markdown', filename: scanId + '.md', count: findings.length, policy }
+    return { content: renderReport(record, findings, coverage, { completedAt: record.completedAt ?? nowIso() }), mediaType: 'text/markdown', filename: scanId + '.md', count: findings.length, policy }
   }
 
   async exportFindings(args: Json): Promise<Json> {

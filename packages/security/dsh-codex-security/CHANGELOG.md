@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.19] - 2026-12-08
+
+- Track OpenAI Codex Security 0.12.1 and drop the manifest `sealedAt` field in favour of `completedAt`; older sealed manifests remain readable.
+- Rewrite the shipped references for DSH tools, storage and runtime, add the static verification reference, and remove the Codex-only access advisory.
+- Report the completion time as `Completed` in the generated report.
+
 ## [0.1.18] - 2026-11-25
 
 - Share finding and triage formatting, response headers, and scan-index handling.

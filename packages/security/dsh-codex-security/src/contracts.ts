@@ -298,7 +298,7 @@ export function policyGate(findings: Finding[], threshold: string): { threshold:
   return { threshold, status: failing > 0 ? 'fail' : 'pass', failing }
 }
 
-export function renderReport(scan: ScanRecord, findings: Finding[], coverage: CoverageDocument, options: { sealedAt: string; threatModel?: Record<string, unknown> | string }): string {
+export function renderReport(scan: ScanRecord, findings: Finding[], coverage: CoverageDocument, options: { completedAt: string; threatModel?: Record<string, unknown> | string }): string {
   const counts = severityCounts(findings)
   const lines: string[] = []
   const push = (value = ''): void => { lines.push(value) }
@@ -309,7 +309,7 @@ export function renderReport(scan: ScanRecord, findings: Finding[], coverage: Co
   push('| Scan | ' + scan.scanId + ' |')
   push('| Mode | ' + scan.mode + ' |')
   push('| Status | completed |')
-  push('| Sealed | ' + options.sealedAt + ' |')
+  push('| Completed | ' + options.completedAt + ' |')
   push('| Target | ' + scan.target.kind + ' |')
   push('| Revision | ' + (scan.target.revision ?? '(no git revision)') + ' |')
   if (scan.target.baseRevision) push('| Base revision | ' + scan.target.baseRevision + ' |')

@@ -39,7 +39,7 @@ export declare function policyGate(findings: Finding[], threshold: string): {
     failing: number;
 };
 export declare function renderReport(scan: ScanRecord, findings: Finding[], coverage: CoverageDocument, options: {
-    sealedAt: string;
+    completedAt: string;
     threatModel?: Record<string, unknown> | string;
 }): string;
 export declare function toSarif(scan: ScanRecord, findings: Finding[]): Record<string, unknown>;
