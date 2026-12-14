@@ -12,6 +12,7 @@ import type { Session } from '@deepseek-ai/dsh-session'
 import type { ToolStep, ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { PromptAssembly } from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-fs'
+import type {} from '@deepseek-ai/dsh-subagent'
 import { cavemanSessionId } from './attribution.js'
 import { cavemanHome, NATIVE_PROFILES, verifiedRuntimeInstance, type VerifiedRuntimeInstance } from './runtime.js'
 import { isManagedTool } from './compression.js'
@@ -245,7 +246,9 @@ export function registerNative(ctx: Context, endpoint: string, policy: { mode: P
       const reminder = createUserMessage({ source: { kind: 'dsh-caveman-native', form: 'notice' }, content: [{ type: 'text', text: contexts.join('\n\n') }] })
       return { ...working, messages: [...working.messages, reminder] }
     }
-    const prompts = working.messages.filter(message => message.source.kind === 'user')
+    const parentSessionId = agent.session.header.origin === 'subagent' ? agent.session.header.parentSession : undefined
+    const prompts = working.messages.filter(({ source }) => source.kind === 'user' ||
+      (parentSessionId !== undefined && source.kind === 'agent-message' && source.senderSessionId === parentSessionId))
       .map(message => message.content.filter(block => block.type === 'text').map(block => block.text).join('\n')).filter(Boolean)
     if (!prompts.length) return withContexts()
     const instance = await runtimeInstance(endpoint, home, signal)
@@ -253,8 +256,7 @@ export function registerNative(ctx: Context, endpoint: string, policy: { mode: P
     const directory = ctx.get('workingDirectory')
     const cwd = directory ? await directory.ensure(agent, signal) : agent.session.header.cwd ?? process.cwd()
     const id = cavemanSessionId(String(agent.session.id))
-    const parent = agent.session.header.origin === 'subagent' && agent.session.header.parentSession
-      ? cavemanSessionId(String(agent.session.header.parentSession)) : undefined
+    const parent = parentSessionId ? cavemanSessionId(String(parentSessionId)) : undefined
     const session = { caveman_session_id: id, host_session_id: id, cwd, ...(parent ? { parent_session_id: parent } : {}) }
     const base = { ...envelope(session), model: { provider: modelSelection.provider, model: modelSelection.model } }
     const current = sessions.get(agent)
