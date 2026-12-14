@@ -5,10 +5,11 @@ import type { Context } from '@deepseek-ai/cordis'
 import { freezeMessage } from '@deepseek-ai/dsh-llm'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { Session, SessionEvent, SessionLogOffset, SessionSeq, ToolResultMessage } from '@deepseek-ai/dsh-session'
-import type { ResolvedToolSet, ToolDefinition } from '@deepseek-ai/dsh-tools'
+import type { ToolStep, ToolDefinition } from '@deepseek-ai/dsh-tools'
+import { ToolStep as RegistryToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import type { PromptAssembly } from '@deepseek-ai/dsh-system-prompt'
 import { MiddlewareRuntime, recoveryToolDescription, type Optimization, type RetrieveArgs, type Scope } from '@caveman-ai/sdk/middleware'
-import { registerRecoveryTool } from './recovery-tools.js'
+import { currentStepTool, registerRecoveryTool } from './recovery-tools.js'
 
 const HANDLE = /^cmw_[a-f0-9]{48}$/u
 const MARKER = /\[caveman: shortened; exact original via caveman_retrieve handle=(cmw_[a-f0-9]{48})/u
@@ -244,6 +245,7 @@ function recoveryExposure(assembly: PromptAssembly, tool: ToolDefinition): Recov
 /** Install recoverable compression using the middleware protocol. */
 export function registerCompression(ctx: Context, endpoint: string, automatic?: {
   fetch: typeof fetch
+  hasRecord: () => boolean
   available: (signal: AbortSignal) => Promise<boolean>
 }): void {
   const runtime = new MiddlewareRuntime({ endpoint, mode: 'compress', ...(automatic ? { fetch: automatic.fetch } : {}) })
@@ -291,9 +293,7 @@ export function registerCompression(ctx: Context, endpoint: string, automatic?: 
       }
     },
   }
-  if (!registerRecoveryTool(ctx, tool, automatic ? {
-    when: ({ agent, signal }) => history.read(agent.session).hasMarker || automatic.available(signal),
-  } : undefined)) {
+  if (!registerRecoveryTool(ctx, tool, automatic ? agent => history.read(agent.session).hasMarker || automatic.hasRecord() : undefined)) {
     ctx.logger.warn('dsh-caveman: recovery tool name is already in use; input compression is disabled')
     runtime.close()
     return
@@ -326,17 +326,17 @@ export function registerCompression(ctx: Context, endpoint: string, automatic?: 
     yield* next()
   })())
 
-  const selections = new WeakMap<object, ResolvedToolSet>()
+  const selections = new WeakMap<Agent, ToolStep>()
   ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
     const result = await next()
-    if (context.agent && context.toolSet) selections.set(context.agent, context.toolSet)
+    if (context.agent && context.toolStep && context.session === context.agent.session) selections.set(context.agent, context.toolStep)
     return result
   })
   ctx.on('agent/pre-step', async ({ agent, modelSelection, signal }, next) => {
     const decision = await next()
     if (decision.kind === 'reject') return decision
-    const toolSet = selections.get(agent)
-    if (!toolSet || ctx.tools.get(tool.name, agent, toolSet) !== tool) return decision
+    const toolStep = selections.get(agent)
+    if (!toolStep) return decision
     const session = agent.session
     if (pending.has(String(session.id))) restore(session)
     const { toolNames, managedCalls } = history.read(session)
@@ -351,9 +351,16 @@ export function registerCompression(ctx: Context, endpoint: string, automatic?: 
       eligible.push({ seq, event, blocks })
     }
     if (!eligible.length) return decision
-    const assembly = await ctx.systemPrompt.assemble({ scope: agent, agent, modelSelection, toolSet, signal })
+    const direct = currentStepTool(ctx, tool.name, toolStep)
+    const program = currentStepTool(ctx, 'run_code', toolStep)
+    if (direct !== tool && !program) return decision
+    const assembly = await ctx.systemPrompt.assemble({ scope: agent, agent, modelSelection, toolStep, signal })
     const exposure = recoveryExposure(assembly, tool)
     if (!exposure) return decision
+    const entryName = exposure.kind === 'direct' ? tool.name : 'run_code'
+    const entry = exposure.kind === 'direct' ? direct : program
+    if (!entry || (exposure.kind === 'direct' && entry !== tool)) return decision
+    if (automatic && !await automatic.available(signal)) return decision
     const published = { name: tool.name, description: tool.description, parameters: tool.parameters }
     const scope = scopeFor(agent)
     const binding = runtime.recovery(scope)
@@ -377,7 +384,7 @@ export function registerCompression(ctx: Context, endpoint: string, automatic?: 
       signal.throwIfAborted()
       if (!surfaceMatchesManifest(session, manifest.entries)) { restore(session); return decision }
       const candidates = group.filter(candidate => session.surface.nodes.includes(candidate.seq))
-      if (!candidates.length || ctx.tools.get(tool.name, agent, toolSet) !== tool) continue
+      if (!candidates.length || currentStepTool(ctx, entryName, toolStep) !== entry) continue
       const segments = candidates.flatMap(candidate => candidate.segments)
       const optimization = await runtime.optimize({
         scope, binding, adapter: ADAPTER, manifest: manifest.entries,
@@ -386,7 +393,13 @@ export function registerCompression(ctx: Context, endpoint: string, automatic?: 
         recoveryOverheadText: JSON.stringify(published), signal,
       })
       signal.throwIfAborted()
-      if (!surfaceMatchesManifest(session, manifest.entries) || ctx.tools.get(tool.name, agent, toolSet) !== tool) {
+      if (exposure.kind === 'program' && optimization.replacements.length > 0) {
+        // PTC pins bindings to the original ToolStep. A fresh step detects withdrawals during optimization.
+        const current = await ctx.systemPrompt.assemble({ scope: agent, agent, modelSelection, toolStep: RegistryToolStep.capture(ctx.tools, agent), signal })
+        if (recoveryExposure(current, tool)?.kind !== 'program') { restore(session); return decision }
+        signal.throwIfAborted()
+      }
+      if (!surfaceMatchesManifest(session, manifest.entries) || currentStepTool(ctx, entryName, toolStep) !== entry) {
         restore(session)
         return decision
       }

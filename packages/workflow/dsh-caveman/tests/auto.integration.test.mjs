@@ -11,8 +11,10 @@ import { Context } from '@deepseek-ai/cordis'
 import LlmRuntime, { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
 import * as LlmPiAi from '@deepseek-ai/dsh-llm-pi-ai'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import SessionData from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import SkillRegistry from '@deepseek-ai/dsh-skill'
 import { parse as parseYaml } from 'yaml'
 import * as plugin from '../lib/index.js'
@@ -122,6 +124,8 @@ test('DSH routes Auto and cacheable Anthropic requests through the local proxy',
     process.env.CAVEMAN_HOME = home
     ctx = new Context()
     await ctx.plugin(LlmRuntime)
+    await ctx.plugin(SessionData)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)

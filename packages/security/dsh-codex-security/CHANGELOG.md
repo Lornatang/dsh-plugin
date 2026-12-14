@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.20] - 2026-12-14
+
+- Verify compatibility with DSH 0.3.0-rc.1 and use its scoped native tool registry for review workers.
+
 ## [0.1.19] - 2026-12-08
 
 - Track OpenAI Codex Security 0.12.1 and drop the manifest `sealedAt` field in favour of `completedAt`; older sealed manifests remain readable.

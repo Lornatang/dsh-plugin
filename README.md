@@ -8,7 +8,6 @@ profile.
 | --- | --- |
 | [Atlassian](packages/integrations/dsh-atlassian) | `@lornatang/dsh-atlassian` |
 | [GitHub](packages/integrations/dsh-github) | `@lornatang/dsh-github` |
-| [Notion](packages/integrations/dsh-notion) | `@lornatang/dsh-notion` |
 | [Frontgate](packages/access/dsh-frontgate) | `@lornatang/dsh-frontgate` |
 | [Codex Security](packages/security/dsh-codex-security) | `@lornatang/dsh-codex-security` |
 | [Security Audit](packages/security/dsh-security-audit) | `@lornatang/dsh-security-audit` |
@@ -22,7 +21,7 @@ Each directory under `packages/<group>/<plugin>/` contains the plugin's
 commands from its directory with Node.js 22.19 or newer.
 
 ```sh
-cd packages/integrations/dsh-notion
+cd packages/integrations/dsh-github
 npm ci
 npm run typecheck
 npm test
@@ -39,7 +38,7 @@ built analyzer before testing session analysis.
 1. Update the plugin's version in its `package.json` and `package-lock.json`,
    and update its changelog.
 2. After the change reaches `main`, push a tag using `<plugin>-v<version>`,
-   for example `dsh-notion-v0.1.12`.
+   for example `dsh-github-v0.1.16`.
 3. The release workflow tests and packs that plugin, then attaches its npm
    tarball to the corresponding [GitHub Release](https://github.com/Lornatang/dsh-plugin/releases).
    Caveman releases also build all six analyzer binaries and package their

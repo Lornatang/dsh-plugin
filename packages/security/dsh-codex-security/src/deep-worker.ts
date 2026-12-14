@@ -229,27 +229,29 @@ interface WorkerExecution {
 
 interface WorkerToolsContext {
   tools: {
-    register(definition: Record<string, unknown>, options: { when: (context: { agent: { id?: string } }) => boolean }): () => void
+    include(registry: {
+      get(name: string, scope?: object): Record<string, unknown> | undefined
+      getAll(scope?: object): readonly Record<string, unknown>[]
+    }): () => void
   }
   on(event: string, listener: (execution: WorkerExecution, result: { isError: boolean; value?: unknown; content?: { type: string; text?: string }[] }) => void): (() => void) | undefined
 }
 
 /** Register worker-only tools; ordinary agents never receive them in their tool set. */
 export function registerWorkerTools(ctx: WorkerToolsContext, registry: WorkerRegistry): () => void {
-  const options = { when: ({ agent }: { agent: { id?: string } }): boolean => typeof agent.id === 'string' && registry.has(agent.id) }
   const output = { schema: { type: 'object', additionalProperties: true }, render: (_args: unknown, value: unknown) => [{ type: 'text', text: JSON.stringify(value) }] }
   const workerId = (exec: WorkerExecution): string => {
     const id = exec.agent?.id
     if (typeof id !== 'string' || !registry.has(id)) throw new Error('codex-security: worker has no active binding')
     return id
   }
-  const disposers = [
-    ctx.tools.register({
+  const definitions = [
+    {
       name: 'codex_security_worker_list', description: 'List files in this worker’s bound review inventory.',
       parameters: { type: 'object', properties: {}, additionalProperties: false }, output, timeoutMs: 60000,
       execute: async (_args: unknown, exec: WorkerExecution) => ({ files: registry.list(workerId(exec)) }),
-    }, options),
-    ctx.tools.register({
+    },
+    {
       name: 'codex_security_worker_read', description: 'Read a verified source chunk; repeat with nextOffset until it is null.',
       parameters: { type: 'object', properties: { path: { type: 'string' }, offset: { type: 'integer' } }, required: ['path'], additionalProperties: false }, output, timeoutMs: 60000,
       execute: async (args: unknown, exec: WorkerExecution) => {
@@ -259,8 +261,14 @@ export function registerWorkerTools(ctx: WorkerToolsContext, registry: WorkerReg
         if (typeof offset !== 'number') throw new Error('codex-security: invalid worker source offset')
         return registry.readChunk(workerId(exec), path, offset)
       },
-    }, options),
+    },
   ]
+  const visibleTools = (scope?: object) => scope && 'id' in scope && typeof scope.id === 'string' && registry.has(scope.id)
+    ? definitions : []
+  const unregister = ctx.tools.include({
+    get: (name, scope) => visibleTools(scope).find((tool) => tool.name === name),
+    getAll: visibleTools,
+  })
   const off = ctx.on('tools/result', (execution, result) => {
     if (result.isError || typeof execution.agent?.id !== 'string' || !registry.has(execution.agent.id)) return
     const events = execution.agent.session?.snapshotEvents?.() ?? []
@@ -285,5 +293,5 @@ export function registerWorkerTools(ctx: WorkerToolsContext, registry: WorkerReg
       }
     } catch { /* A replaced, truncated or non-JSON projection is not a receipt. */ }
   })
-  return () => { off?.(); for (const dispose of disposers) dispose() }
+  return () => { off?.(); unregister() }
 }

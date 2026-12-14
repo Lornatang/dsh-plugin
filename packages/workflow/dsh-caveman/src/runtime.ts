@@ -155,6 +155,25 @@ export async function verifiedRuntime(endpoint: string, env: NodeJS.ProcessEnv =
 
 export interface VerifiedRuntimeInstance { readonly record: string; readonly token: string }
 
+function runStateToken(record: string, port: number): string | undefined {
+  const state: unknown = JSON.parse(record)
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return undefined
+  const run = state as Record<string, unknown>
+  if (run.schema !== 'caveman.proxy.run.v1' || (run.owner !== 'start' && run.owner !== 'wrap') ||
+    typeof run.pid !== 'number' || run.port !== port || typeof run.instance_token !== 'string' || !run.instance_token) return undefined
+  return run.instance_token
+}
+
+// DSH selects tool entries synchronously. The guarded transport still verifies the listener before sending data.
+export function hasRuntimeRecord(endpoint: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const url = localOrigin(endpoint)
+  if (!url) return false
+  const port = Number(url.port || 80)
+  try {
+    return Boolean(runStateToken(readFileSync(join(cavemanHome(env), 'run', `${port}.json`), 'utf8'), port))
+  } catch { return false }
+}
+
 /** Reuse a recent health check only while the private run-state record is unchanged. */
 export async function verifiedRuntimeInstance(endpoint: string, home: string, signal?: AbortSignal,
   cached?: VerifiedRuntimeInstance): Promise<VerifiedRuntimeInstance | undefined> {
@@ -166,17 +185,14 @@ export async function verifiedRuntimeInstance(endpoint: string, home: string, si
     const runPath = join(home, 'run', `${port}.json`)
     const record = readFileSync(runPath, 'utf8')
     if (record === cached?.record) return cached
-    const state: unknown = JSON.parse(record)
-    if (!state || typeof state !== 'object' || Array.isArray(state)) return undefined
-    const run = state as Record<string, unknown>
-    if (run.schema !== 'caveman.proxy.run.v1' || (run.owner !== 'start' && run.owner !== 'wrap') ||
-      typeof run.pid !== 'number' || run.port !== port || typeof run.instance_token !== 'string' || !run.instance_token) return undefined
+    const token = runStateToken(record, port)
+    if (!token) return undefined
     const timeout = AbortSignal.timeout(750)
     const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
     const health = await directLocalFetch(`${url.origin}/health/live`, { signal: combined })
-    const matches = health.ok && health.headers.get('x-caveman-instance') === run.instance_token
+    const matches = health.ok && health.headers.get('x-caveman-instance') === token
     await health.body?.cancel()
-    return matches && readFileSync(runPath, 'utf8') === record ? { record, token: run.instance_token } : undefined
+    return matches && readFileSync(runPath, 'utf8') === record ? { record, token } : undefined
   } catch {
     signal?.throwIfAborted()
     return undefined

@@ -1,6 +1,6 @@
 {
   "name": "@lornatang/dsh-atlassian",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "description": "Connect Atlassian Cloud or self-hosted Jira and Confluence to DeepSeek Harness with tools and a Jira board.",
   "keywords": [
     "deepseek-harness",
@@ -17,8 +17,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
-    "node": ">=22.19",
-    "dsh": ">=0.2.3-alpha.2"
+    "node": ">=22.19"
   },
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
@@ -67,16 +66,16 @@
     }
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "@deepseek-ai/schemastery": "~3.19.0"
+    "@deepseek-ai/schemastery": "~3.20.0",
+    "@modelcontextprotocol/sdk": "^1.32.2"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0"
+    "@deepseek-ai/cordis": "~4.2.0"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0",
-    "@deepseek-ai/dsh-llm": "*",
-    "@deepseek-ai/dsh-tools": "*",
+    "@deepseek-ai/cordis": "~4.2.0",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.1",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "typescript": "^7.0.2"

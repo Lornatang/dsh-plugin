@@ -8,12 +8,13 @@ import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import LlmRuntime, { createUserMessage, LlmAdapter } from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import SessionData from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { defineTool } from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
-import * as PtcToolExecutor from '@deepseek-ai/dsh-tool-executor-ptc'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
+import * as PtcToolExecutor from '@deepseek-ai/dsh-tool-registry-ptc'
 import { PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
@@ -98,12 +99,13 @@ async function exerciseRecovery(stopBeforeRecovery, denyRecovery = false, failRe
   try {
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionData)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
     await ctx.plugin(AgentRegistry)
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     await ctx.plugin(SkillRegistry)
     await ctx.plugin(plugin, { defaultMode: 'manual', ...(disabled ? { inputCompression: false } : automatic ? {} : { inputCompression: true }), middlewareEndpoint: service.endpoint })
     ctx.tools.register(defineTool({
@@ -160,12 +162,14 @@ test('DSH compresses recoverably while preserving the original session event', {
   await exerciseRecovery(false)
 })
 
-async function exercisePtcRecovery({ stopBeforeRecovery = false, denyRecovery = false, omitSdk = false } = {}) {
+async function exercisePtcRecovery({ stopBeforeRecovery = false, denyRecovery = false, omitSdk = false, withdrawDuringOptimize = false } = {}) {
   const service = await startProxy()
   const optimizePayloads = []
   const destination = new URL(service.endpoint)
+  let agent
   const relay = createHttpServer((incoming, outgoing) => {
     if (incoming.url?.endsWith('/optimize')) {
+      if (withdrawDuringOptimize) agent.ctx.tools.restrict({ deny: ['caveman_retrieve'] })
       const chunks = []
       incoming.on('data', chunk => chunks.push(chunk))
       incoming.on('end', () => optimizePayloads.push(JSON.parse(Buffer.concat(chunks).toString('utf8'))))
@@ -189,9 +193,9 @@ async function exercisePtcRecovery({ stopBeforeRecovery = false, denyRecovery = 
     async run(request) {
       if (request.program.startsWith('recover:')) {
         const tools = request.bindings.find(binding => binding.global === 'tools').functions
-        return { logs: [await tools.caveman_retrieve({ handle: request.program.slice('recover:'.length) })] }
+        return { output: [{ type: 'text', text: await tools.caveman_retrieve({ handle: request.program.slice('recover:'.length) }) }] }
       }
-      return { logs: [original] }
+      return { output: [{ type: 'text', text: original }] }
     }
   }
   class PtcAdapter extends LlmAdapter {
@@ -213,6 +217,7 @@ async function exercisePtcRecovery({ stopBeforeRecovery = false, denyRecovery = 
   try {
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionData)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
@@ -221,7 +226,7 @@ async function exercisePtcRecovery({ stopBeforeRecovery = false, denyRecovery = 
     await ctx.plugin(TestRuntime)
     await ctx.plugin(PtcToolExecutor)
     await ctx.plugin(AgentRegistry)
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     await ctx.plugin(SkillRegistry)
     await ctx.plugin(plugin, { defaultMode: 'manual', inputCompression: true, middlewareEndpoint: endpoint })
     if (omitSdk) ctx.on('system-prompt/assemble', async (presentation, context, next) => {
@@ -230,11 +235,12 @@ async function exercisePtcRecovery({ stopBeforeRecovery = false, denyRecovery = 
     })
     const adapter = new PtcAdapter()
     ctx.llm.registerAdapter(['mock'], adapter)
-    const agent = await ctx.agentLoop.create('ptc-compression-session', { provider: 'mock', model: 'mock' })
+    agent = await ctx.agentLoop.create('ptc-compression-session', { provider: 'mock', model: 'mock' })
     if (denyRecovery) agent.ctx.get('tools').restrict({ deny: ['caveman_retrieve'] })
     agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Read the sample.' }] }))
     await agent.whenIdle()
-    if (denyRecovery || omitSdk) {
+    if (denyRecovery || omitSdk || withdrawDuringOptimize) {
+      if (withdrawDuringOptimize) assert.ok(optimizePayloads.length > 0, 'the binding was available when compression started')
       assert.equal(adapter.requests.length, 2)
       assert.equal(adapter.requests[1].messages.filter(message => message.role === 'tool').at(-1).content[0].text, original)
       return
@@ -272,6 +278,10 @@ test('programmatic compression requires an allowed, visible recovery binding', {
   await exercisePtcRecovery({ omitSdk: true })
 })
 
+test('programmatic compression keeps the original if its recovery binding is withdrawn in flight', { skip: !proxyBinary }, async () => {
+  await exercisePtcRecovery({ withdrawDuringOptimize: true })
+})
+
 test('a verified local runtime enables compression and offline recovery automatically', { skip: !proxyBinary }, async () => {
   await exerciseRecovery(true, false, false, true)
 })
@@ -307,12 +317,13 @@ test('multiple tool-result text blocks remain separate and recoverable', { skip:
   try {
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionData)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
     await ctx.plugin(AgentRegistry)
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     await ctx.plugin(SkillRegistry)
     await ctx.plugin(plugin, { defaultMode: 'manual', middlewareEndpoint: service.endpoint })
     ctx.tools.register(defineTool({
@@ -391,12 +402,13 @@ test('multiple tool results share an optimization request', { skip: !proxyBinary
   try {
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionData)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
     await ctx.plugin(AgentRegistry)
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     await ctx.plugin(SkillRegistry)
     await ctx.plugin(plugin, { defaultMode: 'manual', inputCompression: true, middlewareEndpoint: endpoint })
     ctx.tools.register(defineTool({
@@ -465,12 +477,13 @@ test('a changing session surface invalidates an in-flight compression plan', { s
   try {
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionData)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
     await ctx.plugin(AgentRegistry)
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     await ctx.plugin(SkillRegistry)
     await ctx.plugin(plugin, { defaultMode: 'manual', inputCompression: true, middlewareEndpoint: `http://127.0.0.1:${relay.address().port}` })
     ctx.tools.register(defineTool({
@@ -516,12 +529,13 @@ test('recovery tool outputs are not compressed again', { skip: !proxyBinary }, a
   try {
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionData)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
     await ctx.plugin(AgentRegistry)
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     await ctx.plugin(SkillRegistry)
     await ctx.plugin(plugin, { defaultMode: 'manual', inputCompression: true, middlewareEndpoint: service.endpoint })
     for (const [index, name] of names.entries()) {

@@ -180,7 +180,8 @@ test('transient missing native responses do not discard the child session', unix
     const reader = { session: { id: 'reader', header: { cwd: directory } } }
     await writeFile(join(directory, 'file.txt'), 'fixture result')
     await hooks.get('agent/pre-step')({ agent: reader, signal, modelSelection: { provider: 'mock', model: 'mock' } }, async () => decision)
-    const read = { agent: reader, signal, name: 'read', arguments: { path: 'file.txt' }, toolSet: {} }
+    const toolStep = { agent: reader, declares: tool => tool.name === 'mcp__caveman__caveman_retrieve' }
+    const read = { agent: reader, signal, name: 'read', arguments: { path: 'file.txt' }, toolStep }
     const execute = hooks.get('tools/execute')
     assert.equal(await execute(read, async () => result), result)
     const [before, after] = requests.slice(-2)

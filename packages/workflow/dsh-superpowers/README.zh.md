@@ -25,7 +25,7 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用本包
 
-需要 Node.js 22.19 或更新版本，以及 DeepSeek Harness 0.2.3-alpha.2 或低于 0.3.0 的更新兼容版本。将插件安装到需要使用 Superpowers 的会话所在 profile。
+需要 Node.js 22.19 或更新版本。将插件安装到需要使用 Superpowers 的会话所在 profile。
 
 ### 安装到 profile
 

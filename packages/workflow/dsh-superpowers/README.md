@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Use Node.js 22.19 or newer and DeepSeek Harness 0.2.3-alpha.2 or a compatible newer version below 0.3.0. Install the bundle into the profile whose sessions should use Superpowers.
+Use Node.js 22.19 or newer. Install the bundle into the profile whose sessions should use Superpowers.
 
 ### Install into a profile
 

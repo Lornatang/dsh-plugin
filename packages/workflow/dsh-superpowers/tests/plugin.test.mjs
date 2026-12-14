@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join, normalize } from 'node:path'
 import test from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SkillRegistry from '@deepseek-ai/dsh-skill'
 import SystemPrompt, { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
@@ -20,6 +21,7 @@ async function load(t) {
   const plugin = await import('../lib/index.js')
   const ctx = new Context()
   t.after(() => ctx.fiber.dispose())
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SkillRegistry)
   await ctx.plugin(SystemPrompt)

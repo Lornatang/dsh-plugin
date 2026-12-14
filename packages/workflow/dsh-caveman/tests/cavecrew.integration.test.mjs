@@ -9,11 +9,12 @@ import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Group from '@deepseek-ai/cordis-plugin-group'
 import LlmRuntime, { createUserMessage, LlmAdapter } from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import SessionData from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { defineTool } from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import AgentRegistry, { assembleContextFor } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import AgentPresets from '@deepseek-ai/dsh-agent-preset-registry'
@@ -63,12 +64,13 @@ test('Cavecrew presets load original personas and restrict each real DSH agent',
     ctx.loader.builtins.group = Group
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionData)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt, { personaPrefix: '' })
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
     await ctx.plugin(AgentRegistry)
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     await ctx.plugin(LocalFileSystem, { cwd: directory })
     await ctx.plugin(LocalSubprocessRuntime)
     await ctx.plugin(WorkingDirectory, { defaultDirectory: directory })
@@ -100,7 +102,7 @@ test('Cavecrew presets load original personas and restrict each real DSH agent',
       })
       const agent = handle.agent
       assert.equal(agent.model.current().model, `fixture-${role}`, `${role} honors its model override`)
-      const visible = ctx.tools.schemas(agent).map(tool => tool.name).sort()
+      const visible = ctx.tools.getAll(agent).map(tool => tool.name).sort()
       const expected = role === 'builder' ? ['edit', 'read'] : ['cavecrew_git', 'glob', 'grep', 'read']
       assert.deepEqual(visible, expected, `${role} exposes only its allowed tools`)
       assert.ok(ctx.tools.checkGuards({ name: 'bash', agent, arguments: {} }), `${role} denies shell execution`)

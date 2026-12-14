@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { Context } from '@deepseek-ai/cordis'
 import { SkillRegistry } from '@deepseek-ai/dsh-skill'
 import { ToolsService } from '@deepseek-ai/dsh-tools'
-import { ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/dsh-tools/pipeline'
+import * as nativeRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import plugin from '../lib/index.js'
 import { SKILL_NAMES, TOOL_NAMES } from '../lib/constants.js'
 
@@ -23,6 +23,7 @@ test('real Cordis and DSH registries load and execute the packaged host plugin',
     }
     await root.plugin({ name: 'system-prompt-test', apply(ctx) { ctx.provide('systemPrompt', { tools() { return () => {} } }) } })
     await root.plugin(ToolsService)
+    await root.plugin(nativeRegistry)
     await root.plugin(SkillRegistry)
     const fiber = await root.extend({ profileContext: { patchPath: join(temp, 'cordis.patch.yml') } }).plugin(plugin, { stateDir: join(temp, 'state') })
     const skills = root.get('skills')
@@ -34,13 +35,11 @@ test('real Cordis and DSH registries load and execute the packaged host plugin',
     }
     for (const name of TOOL_NAMES) assert.ok(tools.get(name), name)
 
-    let pipeline
-    await root.plugin({ name: 'test-pipeline', inject: ['tools'], apply(ctx) { pipeline = new ToolExecutionPipeline(ctx) } })
     async function call(name, args) {
-      const output = await executeToolBatch({
+      const output = await tools.execute({
         calls: [{ type: 'tool-call', id: 'call-' + name, name, arguments: JSON.stringify(args) }],
         signal: new AbortController().signal,
-      }, pipeline, () => 1)
+      })
       return output.results[0].result
     }
     const inspected = await call('codex_security_inspect_target', { targetPath: target })

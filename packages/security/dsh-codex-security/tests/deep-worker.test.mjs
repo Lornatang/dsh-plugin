@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import { ToolsService } from '@deepseek-ai/dsh-tools'
-import { ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/dsh-tools/pipeline'
+import * as nativeRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { SecurityService } from '../lib/service.js'
 
 const digest = (value) => createHash('sha256').update(value).digest('hex')
@@ -201,14 +201,13 @@ test('read receipts appear only after an accepted worker tool result', async () 
     registry.reserve(worker.id, { rootPath: f.target, maxFileBytes: 1024, files: { 'src/app.js': { sha256: digest('const safe = true\n') } } }, { allowUnpositionedReceipts: true })
     await root.plugin({ name: 'system-prompt-test', apply(ctx) { ctx.provide('systemPrompt', { tools() { return () => {} } }) } })
     await root.plugin(ToolsService)
-    let pipeline
+    await root.plugin(nativeRegistry)
     let blockFirstRead = true
     let replaceNextRead = true
     await root.plugin({ name: 'worker-tools-test', inject: ['tools'], apply(ctx) {
       api.registerWorkerTools(ctx, registry)
       scope = createScope(ctx, worker)
       api.installWorkerGuard(scope.ctx)
-      pipeline = new ToolExecutionPipeline(ctx)
       ctx.on('tools/post-execute', async (exec, result, next) => {
         const decision = await next()
         if (exec.name === 'codex_security_worker_read' && blockFirstRead) {
@@ -224,9 +223,11 @@ test('read receipts appear only after an accepted worker tool result', async () 
     } })
     const signal = new AbortController().signal
     const tools = root.get('tools')
-    const toolSet = await tools.resolve({ agent: worker, modelSelection: { provider: 'test', model: 'test' }, signal })
+    const ordinary = { id: 'ordinary' }
+    assert.equal(tools.get('codex_security_worker_read', ordinary), undefined)
+    assert.equal(tools.get('codex_security_worker_list'), undefined)
     assert.deepEqual(registry.receipts(worker.id), [])
-    const invoke = async (path) => (await executeToolBatch({ calls: [{ type: 'tool-call', id: 'read-1', name: 'codex_security_worker_read', arguments: JSON.stringify({ path }) }], agent: worker, toolSet, signal }, pipeline, () => 1)).results[0].result
+    const invoke = async (path) => (await tools.execute({ calls: [{ type: 'tool-call', id: 'read-1', name: 'codex_security_worker_read', arguments: JSON.stringify({ path }) }], agent: worker, signal })).results[0].result
     const blocked = await invoke('src/app.js')
     assert.equal(blocked.isError, true)
     assert.deepEqual(registry.receipts(worker.id), [])
@@ -239,11 +240,8 @@ test('read receipts appear only after an accepted worker tool result', async () 
     const rejected = await invoke('../private.txt')
     assert.equal(rejected.isError, true)
     assert.deepEqual(registry.receipts(worker.id), ['src/app.js'])
-    const ordinary = { id: 'ordinary' }
-    const ordinarySet = await tools.resolve({ agent: ordinary, modelSelection: { provider: 'test', model: 'test' }, signal })
-    assert.equal(tools.get('codex_security_worker_read', ordinary, ordinarySet), undefined)
-    ordinarySet.dispose()
-    toolSet.dispose()
+    registry.release(worker.id)
+    assert.equal(tools.get('codex_security_worker_read', worker), undefined)
   } finally { await scope?.dispose(); await root.fiber.dispose(); await f.cleanup() }
 })
 
@@ -260,15 +258,14 @@ test('chunked reads count a file only when accepted chunks cover its entire veri
     registry.reserve(worker.id, { rootPath: f.target, maxFileBytes: 20000, files: { 'src/app.js': { sha256: digest(text) } } }, { allowUnpositionedReceipts: true })
     await root.plugin({ name: 'system-prompt-test', apply(ctx) { ctx.provide('systemPrompt', { tools() { return () => {} } }) } })
     await root.plugin(ToolsService)
-    let pipeline
+    await root.plugin(nativeRegistry)
     await root.plugin({ name: 'worker-chunks-test', inject: ['tools'], apply(ctx) {
       registerWorkerTools(ctx, registry)
       scope = createScope(ctx, worker)
-      pipeline = new ToolExecutionPipeline(ctx)
     } })
     const signal = new AbortController().signal
-    const toolSet = await root.get('tools').resolve({ agent: worker, modelSelection: { provider: 'test', model: 'test' }, signal })
-    const invoke = async (offset) => (await executeToolBatch({ calls: [{ type: 'tool-call', id: 'chunk-' + offset, name: 'codex_security_worker_read', arguments: JSON.stringify({ path: 'src/app.js', offset }) }], agent: worker, toolSet, signal }, pipeline, () => 1)).results[0].result
+    const tools = root.get('tools')
+    const invoke = async (offset) => (await tools.execute({ calls: [{ type: 'tool-call', id: 'chunk-' + offset, name: 'codex_security_worker_read', arguments: JSON.stringify({ path: 'src/app.js', offset }) }], agent: worker, signal })).results[0].result
     const first = await invoke(0)
     assert.equal(first.value.content.length, 4096)
     assert.equal(first.value.nextOffset, 4096)
@@ -278,7 +275,6 @@ test('chunked reads count a file only when accepted chunks cover its entire veri
     assert.deepEqual(registry.receipts(worker.id), [])
     await invoke(4096)
     assert.deepEqual(registry.receipts(worker.id), ['src/app.js'])
-    toolSet.dispose()
   } finally { await scope?.dispose(); await root.fiber.dispose(); await f.cleanup() }
 })
 
@@ -291,11 +287,10 @@ test('reads in the same model step as final output cannot count as prior review'
     const registry = new WorkerRegistry()
     await root.plugin({ name: 'system-prompt-test', apply(ctx) { ctx.provide('systemPrompt', { tools() { return () => {} } }) } })
     await root.plugin(ToolsService)
-    let pipeline
+    await root.plugin(nativeRegistry)
     let pluginCtx
     await root.plugin({ name: 'worker-step-test', inject: ['tools'], apply(ctx) {
       registerWorkerTools(ctx, registry)
-      pipeline = new ToolExecutionPipeline(ctx)
       pluginCtx = ctx
     } })
     const run = async (id, sameStep) => {
@@ -309,13 +304,11 @@ test('reads in the same model step as final output cannot count as prior review'
         output: { schema: { type: 'object', additionalProperties: true }, render: () => [{ type: 'text', text: 'done' }] },
         async execute(_args, exec) { exec.concludeTurn(); return { ok: true } } })
       const signal = new AbortController().signal
-      const toolSet = await root.get('tools').resolve({ agent: worker, modelSelection: { provider: 'test', model: 'test' }, signal })
       const read = { type: 'tool-call', id: 'read', name: 'codex_security_worker_read', arguments: JSON.stringify({ path: 'src/app.js' }) }
       const final = { type: 'tool-call', id: 'final', name: 'structured_output', arguments: '{}' }
-      const batch = (calls, step) => executeToolBatch({ calls, agent: worker, toolSet, signal, log: { turn: 1, step } }, pipeline, () => 1)
+      const batch = (calls, step) => root.get('tools').execute({ calls, agent: worker, signal, log: { turn: 1, step } })
       if (sameStep) await batch([read, final], 1)
       else { await batch([read], 1); await batch([final], 2) }
-      toolSet.dispose()
       return registry.receipts(id)
     }
     assert.deepEqual(await run('same-step', true), [])

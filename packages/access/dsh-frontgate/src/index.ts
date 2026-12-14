@@ -355,7 +355,7 @@ function start(ctx: Context, config: Partial<Config>, statePath: string,
         if (cfg.trustProxy) {
           logger.warn('trustProxy is enabled; restrict access to this listener to trusted proxies; TCP peer limits apply to the proxy')
         }
-        const bound = ctx.webServer.config?.host
+        const bound = ctx.webServer.host
         if (typeof bound === 'string' && !isLoopbackHost(bound)) {
           logger.warn('harness is bound to ' + bound + ', so it is reachable without this gate')
         }

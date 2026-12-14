@@ -25,7 +25,7 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用本包
 
-需要 Node.js 22.19 或更新版本以及 DSH。把 bundle 安装到需要使用 Caveman 的会话所在的 profile。
+把 bundle 安装到需要使用 Caveman 的 DeepSeek Harness profile。本版本已针对 DSH 0.3.0-rc.1 测试。独立的 Caveman CLI 需要 Node.js 22.19 或更高版本。
 
 ### 安装到 profile
 

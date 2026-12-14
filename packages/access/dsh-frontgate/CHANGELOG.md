@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.20 - 2026-12-14
+
+- Align Cordis and Schemastery with DSH 0.3.0-rc.1.
+- Read the upstream bind address from the Web server's public `host` property when warning about direct access.
+
 ## 0.1.19 - 2026-11-25
 
 - Share upstream proxy setup and consolidate login attempt tracking and form cleanup.

@@ -7,7 +7,7 @@ import type { Context } from '@deepseek-ai/cordis'
 /** Minimal surface of the harness web server used by the gate. */
 export interface WebServerView {
   /** Host the harness listener is bound to, when the host service exposes it. */
-  config?: { host?: unknown }
+  readonly host?: string
   /** Origin the harness listener is reachable on, for example http://127.0.0.1:3080. */
   getOrigin(): string
   /** Register an index.html transform; the returned function unregisters it. */

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.13 - 2026-12-14
+
+- Align the skill registry dependency with DeepSeek Harness 0.3.0-rc.1.
+
 ## 0.1.12 - 2026-11-25
 
 - Share path validation, Unicode checks, and bounded diagnostic formatting between the two report validators.

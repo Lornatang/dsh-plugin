@@ -8,7 +8,7 @@ import { defaultModeFor, getReinforce, SessionModeTracker } from './mode.js';
 import { registerCompression } from './compression.js';
 import { registerBlocks } from './blocks.js';
 import { statsReport } from './stats.js';
-import { findCavemanBinary, guardedRuntimeFetch, runtimeSettings, verifiedRuntime } from './runtime.js';
+import { findCavemanBinary, guardedRuntimeFetch, hasRuntimeRecord, runtimeSettings, verifiedRuntime } from './runtime.js';
 import { registerMemoryRecovery } from './memory.js';
 import { registerAttribution } from './attribution.js';
 import { isCavecrewPreset, registerNative } from './native.js';
@@ -52,7 +52,9 @@ export function apply(ctx, config = {}) {
     ctx.skills.registerProvider(control => createSkillProvider(root, control));
     if (config.inputCompression !== false && settings.input) {
         const automatic = config.inputCompression === true ? undefined : {
-            fetch: guardedRuntimeFetch(endpoint), available: (signal) => verifiedRuntime(endpoint, process.env, signal),
+            fetch: guardedRuntimeFetch(endpoint),
+            hasRecord: () => hasRuntimeRecord(endpoint),
+            available: (signal) => verifiedRuntime(endpoint, process.env, signal),
         };
         registerCompression(ctx, endpoint, automatic);
     }

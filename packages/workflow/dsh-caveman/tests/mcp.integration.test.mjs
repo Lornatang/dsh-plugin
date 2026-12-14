@@ -5,11 +5,12 @@ import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import SessionData from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import SkillRegistry from '@deepseek-ai/dsh-skill'
@@ -60,12 +61,13 @@ test('DSH exposes compression, recovery, statistics, and TOON tools through MCP'
   try {
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionData)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
     await ctx.plugin(AgentRegistry)
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     await ctx.plugin(SkillRegistry)
     await ctx.plugin(McpManager, {})
     await ctx.plugin(plugin, {
@@ -82,7 +84,7 @@ test('DSH exposes compression, recovery, statistics, and TOON tools through MCP'
       if (status.some(item => item?.state === 'failed') || attempt === 599) throw new Error(`Caveman MCP did not connect: ${JSON.stringify(status)}`)
       await new Promise(resolve => setTimeout(resolve, 100))
     }
-    const tools = ctx.tools.schemas().map(entry => entry.name)
+    const tools = ctx.tools.getAll().map(entry => entry.name)
     for (const name of ['caveman_compress', 'caveman_retrieve', 'caveman_stats', 'caveman_toon_encode', 'caveman_toon_decode']) {
       assert.ok(tools.includes(`mcp__caveman__${name}`), `${name} is available`)
     }

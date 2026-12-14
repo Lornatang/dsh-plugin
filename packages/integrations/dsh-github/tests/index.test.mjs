@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolsService } from '@deepseek-ai/dsh-tools'
-import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import { apply } from '../lib/index.js'
 import { registerRoutes } from '../lib/routes.js'
 import { startMockMcp } from './mock-mcp.mjs'
@@ -97,6 +97,7 @@ test('real DSH tool pipeline dispatches reads and denies writes without an appro
   const ctx = new Context()
   ctx.provide('systemPrompt', { tools: () => () => {} })
   new ToolsService(ctx)
+  ctx.tools.setRoot(new NativeToolRegistry())
   let route
   ctx.provide('webServer', { register(value) { route = value; return () => { route = undefined } } })
   const pluginCtx = ctx.extend({ profileContext: { patchPath: join(root, 'cordis.patch.yml') } })
@@ -108,17 +109,17 @@ test('real DSH tool pipeline dispatches reads and denies writes without an appro
     apply(pluginCtx, { serverName: 'github', url: mock.url, toolCallTimeoutMs: 2000, toolsets: 'repos,issues', readOnly: false, credentialSource: 'saved' })
     const connected = await fetch(base + '/connect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'token', token: 'testtoken' }) })
     assert.equal((await connected.json()).status, 'ready')
-    const pipeline = new ToolExecutionPipeline(ctx)
-    const signal = new AbortController().signal
-    const read = await pipeline.prepare({ callId: 'read', name: 'mcp__github__get_file_contents', arguments: { path: 'README.md' }, signal })
-    assert.equal(read.kind, 'dispatch')
-    const dispatched = await pipeline.dispatch(read.exec)
-    const result = await pipeline.complete(read.exec, dispatched)
-    assert.equal(result.isError, false)
-    assert.match(result.content[0].text, /README\.md/)
-    const write = await pipeline.prepare({ callId: 'write', name: 'mcp__github__push_files', arguments: {}, signal })
-    assert.equal(write.kind, 'post-result')
+    const { results: [read, write] } = await ctx.tools.execute({
+      calls: [
+        { type: 'tool-call', id: 'read', name: 'mcp__github__get_file_contents', arguments: '{"path":"README.md"}' },
+        { type: 'tool-call', id: 'write', name: 'mcp__github__push_files', arguments: '{}' },
+      ],
+      signal: new AbortController().signal,
+    })
+    assert.equal(read.result.isError, false)
+    assert.match(read.result.content[0].text, /README\.md/)
     assert.equal(write.result.error.info.code, 'APPROVAL_UNAVAILABLE')
+    assert.deepEqual(mock.calls.map(({ name }) => name), ['get_file_contents'])
     await fetch(base + '/disconnect', { method: 'POST' })
   } finally {
     server.closeAllConnections()

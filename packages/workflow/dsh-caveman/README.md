@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Node.js 22.19 or newer and DSH are required. Install the bundle into the profile whose sessions should use Caveman.
+Install the bundle into the DeepSeek Harness profile whose sessions should use Caveman. This release was tested with DSH 0.3.0-rc.1. The standalone Caveman CLI requires Node.js 22.19 or newer.
 
 ### Install into a profile
 

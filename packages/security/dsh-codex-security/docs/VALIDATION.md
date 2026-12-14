@@ -10,7 +10,7 @@ npm test
 
 `npm test` rebuilds the tracked host and client output and runs the Node test suite. The suite exercises real Cordis, DSH skill and tool registries, and the DSH tool execution pipeline without a user profile. It also covers scoped and diff targets, untracked files, snapshot changes, worker tool guards, bounded reads and delivered-content receipts, Deep budgets and deduplication, process death and authorized takeover, cross-process cancellation and index races, draft completeness, comparison guards, sealed artifacts and schema validation.
 
-CI runs these checks on Linux, macOS and Windows with Node 22.19 and 24 as configured in the matrix. After committing any regenerated `lib/` files, `git diff --exit-code -- lib` verifies that another build is reproducible. The integration test uses the pinned DSH 0.2.2-rc.2 development packages. It does not replace a full manual DSH application or agent review.
+CI runs these checks on Linux, macOS and Windows with Node 22.19 and 24 as configured in the matrix. After committing any regenerated `lib/` files, `git diff --exit-code -- lib` verifies that another build is reproducible. The integration test uses the pinned DSH 0.3.0-rc.1 development packages. It does not replace a full manual DSH application or agent review.
 
 ## Package inspection
 

@@ -46,6 +46,7 @@ export declare function planCompressionBatches<T extends {
 /** Install recoverable compression using the middleware protocol. */
 export declare function registerCompression(ctx: Context, endpoint: string, automatic?: {
     fetch: typeof fetch;
+    hasRecord: () => boolean;
     available: (signal: AbortSignal) => Promise<boolean>;
 }): void;
 export {};

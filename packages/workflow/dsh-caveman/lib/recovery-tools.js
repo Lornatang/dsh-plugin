@@ -1,7 +1,15 @@
-export function registerRecoveryTool(ctx, tool, options) {
+export function registerRecoveryTool(ctx, tool, available) {
     // DSH can accept registrations before any tool root is selected, when get() cannot read one.
     try {
-        ctx.tools.register(tool, options);
+        if (available) {
+            const entries = (scope) => !scope || ('session' in scope && available(scope)) ? [tool] : [];
+            ctx.tools.include({
+                get: (name, scope) => name === tool.name ? entries(scope)[0] : undefined,
+                getAll: entries,
+            });
+        }
+        else
+            ctx.tools.register(tool);
         return true;
     }
     catch (error) {
@@ -13,4 +21,8 @@ export function registerRecoveryTool(ctx, tool, options) {
         }
         throw error;
     }
+}
+export function currentStepTool(ctx, name, step) {
+    const current = ctx.tools.get(name, step.agent);
+    return current && step.declares(current) ? current : undefined;
 }

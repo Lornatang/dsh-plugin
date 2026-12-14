@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.22 - 2026-12-14
+
+- Align the build dependencies with DeepSeek Harness 0.3.0-rc.1 and verify Cloud MCP and self-hosted REST on that release.
+
 ## 0.1.21 - 2026-12-02
 
 - Reclaim output validation workers after 60 seconds of inactivity.

@@ -11,7 +11,7 @@ import { ToolsService } from '@deepseek-ai/dsh-tools'
 import { AgentPresetRegistry } from '@deepseek-ai/dsh-agent-preset-registry'
 import { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
 import * as spawnProvider from '@deepseek-ai/dsh-subagent-spawn-in-process'
-import { ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/dsh-tools/pipeline'
+import * as nativeRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { apply as applyPlugin } from '../lib/index.js'
 import { SecurityService } from '../lib/service.js'
 import { DshWorkerHost } from '../lib/deep-host.js'
@@ -19,7 +19,7 @@ import { createSecurityTools } from '../lib/tools.js'
 
 function services() {
   const calls = []
-  const provider = { inheritsParentContext: false, prepareContinuable() {}, capabilities: { agentPreset: true, outputSchema: true, depthLimit: true } }
+  const provider = { inheritsParentContext: false, continuable: true, capabilities: { agentPreset: true, outputSchema: true, depthLimit: true } }
   const subagents = {
     getProvider: () => provider,
     async startActivation(spec) { calls.push(spec); return { childId: spec.childId, result: Promise.resolve({ stopReason: 'completed' }), dispose: async () => {} } },
@@ -40,7 +40,7 @@ test('DSH worker host requires an isolated preset and reserves the local child b
   const activation = await host.start({ childId: 'child', agent: parent, signal, prompt: 'review', outputSchema: { type: 'object', properties: {} } })
   const definition = f.calls[0]
   assert.ok(definition.plugins.some((entry) => entry.name.endsWith('/worker-preset')))
-  assert.ok(definition.plugins.some((entry) => entry.name === '@deepseek-ai/dsh-tool-executor-native'))
+  assert.ok(definition.plugins.some((entry) => entry.name === '@deepseek-ai/dsh-tool-registry-native'))
   assert.equal(f.calls[1].parent, parent)
   assert.equal(f.calls[1].childId, 'child')
   assert.equal(f.calls[1].provider, 'spawn')
@@ -71,7 +71,7 @@ test('Deep tool forwards the actual execution identity and requires an available
   await assert.rejects(absent.execute({ targetPath: '.' }, actor), /unavailable|subagent/i)
 })
 
-test('real DSH preset loader mounts the packaged worker guard and native executor', async () => {
+test('real DSH preset loader mounts the packaged worker guard and native tool registry', async () => {
   const root = new Context()
   let host
   let scope
@@ -83,6 +83,7 @@ test('real DSH preset loader mounts the packaged worker guard and native executo
     } })
     await root.plugin(Loader, { baseUrl: pathToFileURL(join(process.cwd(), 'package.json')).href })
     await root.plugin(ToolsService)
+    await root.plugin(nativeRegistry)
     await root.plugin(AgentPresetRegistry, { default: 'standard' })
     const f = services()
     host = new DshWorkerHost(f.subagents, root.get('agentPresets'))
@@ -113,9 +114,9 @@ test('real DSH subagent registry accepts the reserved worker activation contract
     await root.plugin(spawnProvider, { providerName: 'spawn' })
     const runtime = root.get('subagents')
     let received
-    runtime.manager = { async startLocal(spec, prepare) {
+    runtime.manager = { async startLocal(spec, currentProvider) {
       received = spec
-      await prepare({ sessionId: spec.childId })
+      assert.equal(currentProvider(), runtime.getProvider('spawn'))
       return { childId: spec.childId, result: Promise.resolve({ stopReason: 'completed' }), dispose: async () => {} }
     } }
     const f = services()
@@ -147,14 +148,15 @@ test('plugin starts an automatic scan through real DSH tools, preset and subagen
     } })
     await root.plugin(Loader, { baseUrl: pathToFileURL(join(process.cwd(), 'package.json')).href })
     await root.plugin(ToolsService)
+    await root.plugin(nativeRegistry)
     await root.plugin(AgentPresetRegistry, { default: 'standard' })
     await root.plugin(SubagentRuntime, { maxActiveSubagents: 8, maxDepth: 1 })
     await root.plugin(spawnProvider, { providerName: 'spawn' })
     let workerCtx
     await root.plugin({ name: 'integration-worker-context', inject: ['tools'], apply(ctx) { workerCtx = ctx } })
     const runtime = root.get('subagents')
-    runtime.manager = { async startLocal(spec, prepare) {
-      await prepare({ sessionId: spec.childId })
+    runtime.manager = { async startLocal(spec, currentProvider) {
+      assert.equal(currentProvider(), runtime.getProvider('spawn'))
       const events = []
       const session = { append(type, data) { const event = { type, data, seq: events.length }; events.push(event); return event }, snapshotEvents() { return events } }
       const worker = { id: spec.childId, session }
@@ -164,10 +166,8 @@ test('plugin starts an automatic scan through real DSH tools, preset and subagen
         output: { schema: { type: 'object', additionalProperties: true }, render: () => [{ type: 'text', text: 'done' }] },
         async execute(_args, exec) { exec.concludeTurn(); return { ok: true } } })
       const tools = root.get('tools')
-      const toolSet = await tools.resolve({ agent: worker, modelSelection: { provider: 'test', model: 'test' }, signal: spec.signal })
-      const pipeline = new ToolExecutionPipeline(root)
       let step = 0
-      const invoke = async (name, args) => (await executeToolBatch({ calls: [{ type: 'tool-call', id: name, name, arguments: JSON.stringify(args) }], agent: worker, toolSet, signal: spec.signal, log: { turn: 1, step: ++step } }, pipeline, () => 1)).results[0].result
+      const invoke = async (name, args) => (await tools.execute({ calls: [{ type: 'tool-call', id: name, name, arguments: JSON.stringify(args) }], agent: worker, signal: spec.signal, log: { turn: 1, step: ++step } })).results[0].result
       const result = (async () => {
         const list = await invoke('codex_security_worker_list', {})
         assert.equal(list.isError, false)
@@ -184,13 +184,12 @@ test('plugin starts an automatic scan through real DSH tools, preset and subagen
           completeness: 'complete', surfaces: [{ label: 'source', disposition: 'no_issue_found' }],
         } }) } }
       })()
-      return { childId: spec.childId, result, dispose: async () => { toolSet.dispose(); await scope.dispose() } }
+      return { childId: spec.childId, result, dispose: () => scope.dispose() }
     } }
     await root.plugin({ name: 'security-integration', inject: ['tools', 'skills'], apply(ctx) { applyPlugin(ctx, { stateDir }) } })
     const tools = root.get('tools')
     const signal = new AbortController().signal
-    const parentSet = await tools.resolve({ agent: parent, modelSelection: { provider: 'test', model: 'test' }, signal })
-    const start = tools.get('codex_security_start_deep_scan', parent, parentSet)
+    const start = tools.get('codex_security_start_deep_scan', parent)
     const started = await start.execute({ targetPath: target, workers: 1, maxDiscoveryRuns: 1 }, { agent: parent, signal })
     const service = new SecurityService({}, { config: { stateDir } })
     const deadline = Date.now() + 10000
@@ -203,7 +202,7 @@ test('plugin starts an automatic scan through real DSH tools, preset and subagen
     assert.ok(record, 'parent scan must be initialized')
     assert.equal(record.status, 'completed', record.error)
     assert.equal(record.findingsCount, 0)
-    const status = tools.get('codex_security_get_deep_scan_status', parent, parentSet)
+    const status = tools.get('codex_security_get_deep_scan_status', parent)
     let progress
     do {
       progress = await status.execute({ scanId: started.scanId }, { agent: parent, signal })
@@ -213,6 +212,5 @@ test('plugin starts an automatic scan through real DSH tools, preset and subagen
     assert.equal(progress.attempts, 1)
     assert.equal(progress.status, 'completed')
     assert.equal('claimHash' in progress, false)
-    parentSet.dispose()
   } finally { await root.fiber.dispose(); await rm(directory, { recursive: true, force: true }) }
 })

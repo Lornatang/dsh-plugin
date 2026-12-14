@@ -9,20 +9,23 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { cavemanSessionId } from './attribution.js';
 import { cavemanHome, NATIVE_PROFILES, verifiedRuntimeInstance } from './runtime.js';
 import { isManagedTool } from './compression.js';
+import { currentStepTool } from './recovery-tools.js';
 const stopwords = new Set(['about', 'after', 'again', 'agent', 'before', 'build', 'change', 'code', 'could', 'create', 'does', 'from', 'have', 'help', 'implement', 'into', 'make', 'please', 'project', 'repository', 'should', 'spec', 'task', 'that', 'their', 'then', 'there', 'these', 'they', 'this', 'through', 'user', 'want', 'what', 'when', 'where', 'which', 'with', 'would', 'your']);
+const RECOVERY_NAME = 'mcp__caveman__caveman_retrieve';
 export function isCavecrewPreset(preset) {
     return preset === 'cavecrew-investigator' || preset === 'cavecrew-builder' || preset === 'cavecrew-reviewer';
 }
 /** Confirm that the model's assembled tool surface includes the admitted MCP recovery tool. */
 export function recoveryIsPublished(assembly, tool) {
-    const direct = assembly.tools.find(entry => entry.name === tool.name);
-    if (direct && direct.description === tool.description && isDeepStrictEqual(direct.parameters, tool.parameters))
+    const name = tool?.name ?? RECOVERY_NAME;
+    const direct = assembly.tools.find(entry => entry.name === name);
+    if (tool && direct && direct.description === tool.description && isDeepStrictEqual(direct.parameters, tool.parameters))
         return true;
     if (!assembly.tools.some(entry => entry.name === 'run_code'))
         return false;
     const sdk = assembly.sections.find(section => section.name === 'tools:sdk' && section.interpolate === false)?.text ?? '';
-    return (sdk.includes('declare const tools:') && sdk.split(`\n  ${tool.name}:`).length >= 3) ||
-        (sdk.includes('tools: Tools') && sdk.includes(`async def ${tool.name}(`));
+    return (sdk.includes('declare const tools:') && sdk.split(`\n  ${name}:`).length >= 3) ||
+        (sdk.includes('tools: Tools') && sdk.includes(`async def ${name}(`));
 }
 /** Hash and classify the prompt locally; the runtime does not receive the prompt text. */
 export function nativePrompt(prompt) {
@@ -228,10 +231,23 @@ export function registerNative(ctx, endpoint, policy) {
     const owners = new WeakMap();
     const selections = new WeakMap();
     const pending = new Set();
+    async function recoveryVisible(toolStep, signal, modelSelection) {
+        const agent = toolStep.agent;
+        const tool = currentStepTool(ctx, RECOVERY_NAME, toolStep);
+        if (!tool && !currentStepTool(ctx, 'run_code', toolStep))
+            return false;
+        try {
+            return recoveryIsPublished(await ctx.systemPrompt.assemble({ scope: agent, agent, modelSelection, toolStep, signal }), tool);
+        }
+        catch {
+            signal.throwIfAborted();
+            return false;
+        }
+    }
     ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
         const result = await next();
-        if (context.agent && context.toolSet)
-            selections.set(context.agent, context.toolSet);
+        if (context.agent && context.toolStep && context.session === context.agent.session)
+            selections.set(context.agent, context.toolStep);
         return result;
     });
     ctx.on('agent/pre-step', async ({ agent, modelSelection, signal }, next) => {
@@ -243,29 +259,16 @@ export function registerNative(ctx, endpoint, policy) {
         const existing = sessions.get(agent);
         if (existing?.queue)
             await existing.queue;
-        const toolSet = selections.get(agent);
+        const toolStep = selections.get(agent);
         let recovery;
-        const recoveryVisible = () => recovery ??= (async () => {
-            if (!toolSet)
-                return false;
-            const tool = ctx.tools.get('mcp__caveman__caveman_retrieve', agent, toolSet);
-            if (!tool)
-                return false;
-            try {
-                return recoveryIsPublished(await ctx.systemPrompt.assemble({ scope: agent, agent, modelSelection, toolSet, signal }), tool);
-            }
-            catch {
-                signal.throwIfAborted();
-                return false;
-            }
-        })();
+        const canRecover = () => recovery ??= toolStep ? recoveryVisible(toolStep, signal, modelSelection) : Promise.resolve(false);
         const hasReference = (message) => message.source.kind === 'dsh-caveman-native' &&
             message.content.some(block => block.type === 'text' && block.text.includes('ccr://'));
-        const working = decision.messages.some(hasReference) && !await recoveryVisible()
+        const working = decision.messages.some(hasReference) && !await canRecover()
             ? { ...decision, messages: decision.messages.filter(message => !hasReference(message)) } : decision;
         const contexts = [];
         for (const text of policy.core && !specialized ? existing?.contexts.splice(0) ?? [] : []) {
-            if (!text.includes('ccr://') || await recoveryVisible())
+            if (!text.includes('ccr://') || await canRecover())
                 contexts.push(text);
         }
         const withContexts = () => {
@@ -305,7 +308,7 @@ export function registerNative(ctx, endpoint, policy) {
             const state = sessions.get(agent);
             if (state)
                 state.confirmed = true;
-            if (policy.core && !specialized && response.context && (!response.context.includes('ccr://') || await recoveryVisible()))
+            if (policy.core && !specialized && response.context && (!response.context.includes('ccr://') || await canRecover()))
                 contexts.push(response.context);
         }
         return withContexts();
@@ -368,7 +371,8 @@ export function registerNative(ctx, endpoint, policy) {
             tool: { name: exec.name, input: exec.arguments, ...(afterState ? { input_state: afterState } : {}), ...(content ? { output: Buffer.from(content).toString('base64') } : {}) } }, exec.signal);
         if (!policy.core || state.specialized || !before?.context || exec.signal.aborted)
             return result;
-        if (recoveryContext && (!afterState || !exec.toolSet || !ctx.tools.get('mcp__caveman__caveman_retrieve', exec.agent, exec.toolSet)))
+        if (recoveryContext && (!afterState || !exec.toolStep ||
+            (!currentStepTool(ctx, RECOVERY_NAME, exec.toolStep) && !await recoveryVisible(exec.toolStep, exec.signal, exec.agent.model.current()))))
             return result;
         const reminder = createUserMessage({ source: { kind: 'dsh-caveman-native', form: 'notice' }, content: [{ type: 'text', text: before.context }] });
         return { ...result, additionalContexts: [...result.additionalContexts ?? [], reminder] };

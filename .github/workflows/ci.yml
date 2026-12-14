@@ -43,6 +43,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node }}
+          check-latest: ${{ matrix.integration != '' }}
           cache: ${{ !matrix.auditOnly && 'npm' || '' }}
           cache-dependency-path: ${{ matrix.package }}/package-lock.json
       - if: '!matrix.auditOnly'
@@ -55,11 +56,12 @@ jobs:
         env:
           DSH_TEST_INSTALL_DIR: ${{ runner.temp }}/dsh
           DSH_TEST_BINARY: ${{ runner.temp }}/dsh/node_modules/.bin/dsh
+          DSH_TEST_EXECUTABLE: ${{ runner.temp }}/dsh/node_modules/.bin/dsh
           CHROME_PATH: /usr/bin/google-chrome
         run: |
           npm install --prefix "$RUNNER_TEMP/pnpm" --no-audit --no-fund pnpm@12.16.1
           export PATH="$RUNNER_TEMP/pnpm/node_modules/.bin:$PATH"
-          npm install --prefix "$DSH_TEST_INSTALL_DIR" --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.2.3-alpha.2
+          npm install --prefix "$DSH_TEST_INSTALL_DIR" --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.3.0-rc.1
           if [[ "$PWD" == */dsh-atlassian ]]; then
             npm run test:dsh
             DSH_TEST_MODE=server DSH_TEST_UPGRADE_FROM=legacy-fixture DSH_TEST_LANGUAGE=en-US npm run test:dsh

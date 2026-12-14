@@ -29,6 +29,8 @@ The layer gives an agent a durable place to record a security review and gives t
 
 ### Install into a profile
 
+Verified with DSH 0.3.0-rc.1. Requires Node.js 22.19 or newer.
+
 ```text
 dsh plugin --profile <name> add @lornatang/dsh-codex-security
 dsh plugin --profile <name> remove @lornatang/dsh-codex-security
@@ -102,7 +104,7 @@ The bundle ships the row below, so a profile only lists what differs from it; th
 
 Call `codex_security_start_deep_scan` to start independent workers; keep the returned `recoveryClaim` private. Check `codex_security_get_deep_scan_status`, and resume with `codex_security_resume_deep_scan` after a process exits. The original session can resume without the claim; another session needs it for resume or cancellation. `workers`, `maxDiscoveryRuns`, `stopAfterNoNew`, and `maxTimeMinutes` bound orchestration. Interrupted attempts consume the run budget. The target directory identity is fixed at start; file contents are bound during the asynchronous initialization phase. The configured DSH model provider receives source text and may use the network.
 
-Automatic mode requires the local DSH `spawn` provider, agent-preset registry, native executor, and matching optional filesystem binary. The standard Web profile supplies the first three; profiles without them fail closed. Automatic Deep accepts repository or directory snapshots, not diffs. Use `manual: true` for the manual workflow. Workers can only read verified, bound source chunks and submit structured output. A zero-finding result requires a complete worker with accepted full-file reads; a receipt proves delivery rather than comprehension.
+Automatic mode requires the local DSH `spawn` provider, agent-preset registry, native tool registry, and matching optional filesystem binary. The standard Web profile supplies the first three; profiles without them fail closed. Automatic Deep accepts repository or directory snapshots, not diffs. Use `manual: true` for the manual workflow. Workers can only read verified, bound source chunks and submit structured output. A zero-finding result requires a complete worker with accepted full-file reads; a receipt proves delivery rather than comprehension.
 
 -----
 
@@ -193,6 +195,6 @@ These limits define when the layer does not fit and what it needs from the profi
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-`npm run build` removes `lib/`, compiles the host with `tsc -p tsconfig.json`, compiles the client with `tsc -p tsconfig.client.json`, and runs `node scripts/bundle-client.mjs` to wrap `lib/client.js` for the DSH module loader. `npm test` builds first and then runs `node --test tests/*.test.mjs`; `npm run typecheck` runs both compiler projects with `--noEmit`; `npm pack --dry-run` lists the published files. Node.js 22.19 or newer is required by `engines`, and the host needs `@deepseek-ai/cordis` (~4.1.0) and `@deepseek-ai/dsh-skill` (>=0.2.2-rc.2 <0.3.0) as peer dependencies, with the pinned DSH 0.2.2-rc.2 packages in `devDependencies` backing the host integration test. The compiled `lib/` output is tracked and CI checks that a rebuild leaves it unchanged, so edit `src/` and rebuild rather than patching `lib/`. Scan state under the profile's `data/codex-security` directory is user data: `index.json` is rebuildable, `scan-manifest.json` seals each completed scan, and deleting sealed files destroys the evidence the manifest describes.
+`npm run build` removes `lib/`, compiles the host with `tsc -p tsconfig.json`, compiles the client with `tsc -p tsconfig.client.json`, and runs `node scripts/bundle-client.mjs` to wrap `lib/client.js` for the DSH module loader. `npm test` builds first and then runs `node --test tests/*.test.mjs`; `npm run typecheck` runs both compiler projects with `--noEmit`; `npm pack --dry-run` lists the published files. The package requires Node.js 22.19 or newer. The host supplies `@deepseek-ai/cordis` (~4.2.0) and `@deepseek-ai/dsh-skill` (>=0.3.0-rc.1 <0.4.0) as peer dependencies. The host integration tests use DSH 0.3.0-rc.1 packages. The compiled `lib/` output is tracked and CI checks that a rebuild leaves it unchanged, so edit `src/` and rebuild rather than patching `lib/`. Scan state under the profile's `data/codex-security` directory is user data: `index.json` is rebuildable, `scan-manifest.json` seals each completed scan, and deleting sealed files destroys the evidence the manifest describes.
 
 </details>

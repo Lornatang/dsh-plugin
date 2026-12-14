@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- Support DeepSeek Harness 0.3.0-rc.1 and update the Cordis and DSH dependencies used for builds and tests.
+
 ## 0.1.1
 
 - Align the English and Chinese package guides with the repository's README structure.

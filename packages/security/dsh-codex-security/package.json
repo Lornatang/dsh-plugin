@@ -1,6 +1,6 @@
 {
   "name": "@lornatang/dsh-codex-security",
-  "version": "0.1.19",
+  "version": "0.1.20",
   "description": "Agent-native security review workbench for DeepSeek Harness, modeled on OpenAI codex-security: sealed scans, findings contract, deep-scan orchestration and SARIF/JSON export.",
   "type": "module",
   "license": "Apache-2.0",
@@ -18,8 +18,7 @@
     "sarif"
   ],
   "engines": {
-    "node": ">=22.19",
-    "dsh": "*"
+    "node": ">=22.19"
   },
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
@@ -76,21 +75,23 @@
     }
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "~3.19.0",
+    "@deepseek-ai/schemastery": "~3.20.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0",
-    "@deepseek-ai/dsh-skill": ">=0.2.2-rc.2 <0.3.0"
+    "@deepseek-ai/cordis": "~4.2.0",
+    "@deepseek-ai/dsh-skill": ">=0.3.0-rc.1 <0.4.0"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-agent-preset-registry": "*",
-    "@deepseek-ai/dsh-skill": "*",
-    "@deepseek-ai/dsh-subagent": "*",
-    "@deepseek-ai/dsh-subagent-spawn-in-process": "*",
-    "@deepseek-ai/dsh-tool-executor-native": "*",
-    "@deepseek-ai/dsh-tools": "*",
+    "@deepseek-ai/cordis-plugin-loader": "~1.2.0",
+    "@deepseek-ai/dsh-agent-preset-registry": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-scope": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-skill": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-subagent": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-subagent-spawn-in-process": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-tool-registry-native": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.1",
     "@types/node": "^26.6.6",
     "@types/react": "^18.3.31",
     "typescript": "^7.0.2"

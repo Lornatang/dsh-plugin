@@ -29,6 +29,8 @@ kind: "package-bundle"
 
 ### 安装到 profile
 
+已在 DSH 0.3.0-rc.1 上验证。需要 Node.js 22.19 或更新版本。
+
 ```text
 dsh plugin --profile <name> add @lornatang/dsh-codex-security
 dsh plugin --profile <name> remove @lornatang/dsh-codex-security
@@ -102,7 +104,7 @@ Web GUI 新增一条 `settings.section` 行，id 为 `codex-security`，order �
 
 调用 `codex_security_start_deep_scan` 启动独立 worker，并妥善保管返回的 `recoveryClaim`。使用 `codex_security_get_deep_scan_status` 查看进度；进程退出后可调用 `codex_security_resume_deep_scan` 恢复。原会话可不提供凭据，其他会话恢复或取消时必须提供。`workers`、`maxDiscoveryRuns`、`stopAfterNoNew` 和 `maxTimeMinutes` 限制并发、尝试次数、无新发现轮数与时间；中断的尝试仍消耗次数。目标目录对象在启动时绑定，文件内容在异步初始化阶段绑定。配置的 DSH 模型服务会接收源码，可能使用网络。
 
-自动模式需要本地 DSH `spawn` provider、agent-preset registry、原生执行器和匹配平台的可选文件系统二进制。标准 Web profile 提供前三项；缺失时会安全失败。自动 Deep 支持仓库或目录快照，不支持 diff；可设置 `manual: true` 使用手动流程。worker 只能读取验证过的绑定源码分块并提交结构化结果。零发现结果要求至少一个完整 worker 收到所有文件；读取回执只能证明内容已送达。
+自动模式需要本地 DSH `spawn` provider、agent-preset registry、原生工具注册表和匹配平台的可选文件系统二进制。标准 Web profile 提供前三项；缺失时会安全失败。自动 Deep 支持仓库或目录快照，不支持 diff；可设置 `manual: true` 使用手动流程。worker 只能读取验证过的绑定源码分块并提交结构化结果。零发现结果要求至少一个完整 worker 收到所有文件；读取回执只能证明内容已送达。
 
 -----
 
@@ -193,6 +195,6 @@ SQLite 操作系统锁跨进程串行化协调器归属、扫描修改与索引�
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>
 
-`npm run build` 先删除 `lib/`，用 `tsc -p tsconfig.json` 编译 host，用 `tsc -p tsconfig.client.json` 编译客户端，再运行 `node scripts/bundle-client.mjs` 把 `lib/client.js` 封装为 DSH 模块加载器格式。`npm test` 先构建，再运行 `node --test tests/*.test.mjs`；`npm run typecheck` 用 `--noEmit` 运行两个编译项目；`npm pack --dry-run` 列出发布文件。`engines` 要求 Node.js 22.19 或更新版本，host 需要 `@deepseek-ai/cordis`（~4.1.0）与 `@deepseek-ai/dsh-skill`（>=0.2.2-rc.2 <0.3.0）作为 peer 依赖，`devDependencies` 中固定为 DSH 0.2.2-rc.2 的包用于支撑 host 集成测试。编译后的 `lib/` 已纳入版本管理，CI 会检查重新构建后它保持不变，因此应修改 `src/` 后重新构建，而不是直接改 `lib/`。profile 的 `data/codex-security` 目录下的扫描状态属于用户数据：`index.json` 可重建，`scan-manifest.json` 封存每次完成的扫描，删除已封存文件会破坏 manifest 所描述的证据。
+`npm run build` 先删除 `lib/`，用 `tsc -p tsconfig.json` 编译 host，用 `tsc -p tsconfig.client.json` 编译客户端，再运行 `node scripts/bundle-client.mjs` 把 `lib/client.js` 封装为 DSH 模块加载器格式。`npm test` 先构建，再运行 `node --test tests/*.test.mjs`；`npm run typecheck` 用 `--noEmit` 运行两个编译项目；`npm pack --dry-run` 列出发布文件。包要求 Node.js 22.19 或更新版本。宿主提供 `@deepseek-ai/cordis`（~4.2.0）和 `@deepseek-ai/dsh-skill`（>=0.3.0-rc.1 <0.4.0）作为 peer 依赖。宿主集成测试使用 DSH 0.3.0-rc.1 的包。编译后的 `lib/` 已纳入版本管理，CI 会检查重新构建后它保持不变，因此应修改 `src/` 后重新构建，而不是直接改 `lib/`。profile 的 `data/codex-security` 目录下的扫描状态属于用户数据：`index.json` 可重建，`scan-manifest.json` 封存每次完成的扫描，删除已封存文件会破坏 manifest 所描述的证据。
 
 </details>

@@ -19,7 +19,7 @@ interface NativeResponse {
 }
 export declare function isCavecrewPreset(preset: string | undefined): boolean;
 /** Confirm that the model's assembled tool surface includes the admitted MCP recovery tool. */
-export declare function recoveryIsPublished(assembly: Pick<PromptAssembly, 'tools' | 'sections'>, tool: ToolDefinition): boolean;
+export declare function recoveryIsPublished(assembly: Pick<PromptAssembly, 'tools' | 'sections'>, tool?: ToolDefinition): boolean;
 /** Hash and classify the prompt locally; the runtime does not receive the prompt text. */
 export declare function nativePrompt(prompt: string): {
     prompt: {

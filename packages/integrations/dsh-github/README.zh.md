@@ -11,8 +11,6 @@ kind: "package-bundle"
 
 `dsh-github` 将 DeepSeek Harness profile 连接到 GitHub 托管的 MCP 服务，向 agent 注册仓库文件、Issue、Pull Request 和 Actions 等工具，并在 Web 客户端中加入 GitHub 连接设置页。可通过浏览器授权、已登录的 GitHub CLI 或个人访问令牌连接；服务端未标为只读的工具调用会交给 DSH 审批。本包内置 GitHub OAuth 应用的公开 Client ID；可用工具与账号权限由 GitHub 决定。
 
-需要 DeepSeek Harness `0.2.3-alpha.2` 或更新版本。
-
 ## 目录
 
 - [使用本包](#use-this-package)

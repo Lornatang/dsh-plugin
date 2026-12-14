@@ -178,7 +178,7 @@ function makeCtx(upstreamPort, dir) {
   const ctx = {
     profileContext: { patchPath: join(dir, 'cordis.patch.yml') },
     webServer: {
-      config: { host: '127.0.0.1' },
+      host: '127.0.0.1',
       getOrigin: () => 'http://127.0.0.1:' + upstreamPort,
       tapIndex(fn) {
         taps.push(fn)
@@ -1481,6 +1481,18 @@ test('HSTS is emitted when TLS terminates at a reverse proxy', async (t) => {
   const plain = await withGate(t)
   const noTls = await request(plain.gate.port, '/__gate/health')
   assert.equal(noTls.headers.get('strict-transport-security'), null)
+})
+
+test('warns when the DSH web server is bound outside loopback', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'frontgate-'))
+  const { ctx } = makeCtx(1, dir)
+  ctx.webServer.host = '192.0.2.1'
+  const logs = t.mock.method(process.stderr, 'write', () => true)
+  const gate = apply(ctx, { listenPort: 0, passwordHash: HASH })
+  t.after(() => { gate.stop(); rmSync(dir, { recursive: true, force: true }) })
+  await gate.ready()
+  assert.ok(logs.mock.calls.some(({ arguments: [message] }) =>
+    message.includes('harness is bound to 192.0.2.1') && message.includes('reachable without this gate')))
 })
 
 test('invalid public origins and password hashes fail before creating state', async (t) => {

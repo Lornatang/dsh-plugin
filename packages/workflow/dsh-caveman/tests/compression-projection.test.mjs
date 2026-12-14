@@ -81,15 +81,20 @@ test('offline recovery preserves BOMs and paginates at UTF-8 byte boundaries', a
   const session = { id: 'offline', seq: events.length, snapshotEvents: () => events, eventAt: seq => events[seq] }
   const exec = { agent: { session }, signal: new AbortController().signal }
   let tool
+  let registry
   let cleanup
   registerCompression({
-    tools: { get: () => undefined, register: definition => { tool = definition } },
+    tools: { include: registration => { registry = registration } },
     effect: callback => { cleanup = callback() },
     on() {},
   }, 'http://127.0.0.1:1', {
     fetch: async () => { throw new Error('Fixture runtime offline') },
+    hasRecord: () => false,
     available: async () => false,
   })
+  assert.equal(registry.get('caveman_retrieve', { session: { seq: 0, snapshotEvents: () => [] } }), undefined)
+  tool = registry.get('caveman_retrieve', exec.agent)
+  assert.ok(tool, 'offline recovery remains available for a session with a compression marker')
   const recover = async args => JSON.parse(await tool.execute({ handle, ...args }, exec))
   try {
     const first = await recover({ limit: 6 })

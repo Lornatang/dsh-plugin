@@ -4,7 +4,7 @@ const WORKER_PRESET = 'codex-security-deep-worker-v1'
 
 interface Provider {
   inheritsParentContext: boolean
-  prepareContinuable?: unknown
+  continuable?: boolean
   capabilities: { agentPreset?: boolean; outputSchema?: boolean; depthLimit?: boolean }
 }
 export interface DshSubagents {
@@ -23,12 +23,12 @@ export class DshWorkerHost implements DeepHost {
 
   async ensureReady(): Promise<void> {
     const provider = this.subagents.getProvider('spawn')
-    if (!provider || provider.inheritsParentContext || typeof provider.prepareContinuable !== 'function' ||
+    if (!provider || provider.inheritsParentContext || provider.continuable !== true ||
         !provider.capabilities.agentPreset || !provider.capabilities.outputSchema || !provider.capabilities.depthLimit) {
       throw new Error('codex-security: an isolated local spawn provider with preset and structured-output support is required')
     }
     this.registration ??= this.presets.register({ id: WORKER_PRESET, name: 'Codex Security Deep worker', plugins: [
-      { name: '@deepseek-ai/dsh-tool-executor-native' },
+      { name: '@deepseek-ai/dsh-tool-registry-native' },
       { name: '@lornatang/dsh-codex-security/worker-preset' },
     ] })
     await this.registration

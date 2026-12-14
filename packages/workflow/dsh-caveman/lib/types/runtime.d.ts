@@ -24,6 +24,7 @@ export interface VerifiedRuntimeInstance {
     readonly record: string;
     readonly token: string;
 }
+export declare function hasRuntimeRecord(endpoint: string, env?: NodeJS.ProcessEnv): boolean;
 /** Reuse a recent health check only while the private run-state record is unchanged. */
 export declare function verifiedRuntimeInstance(endpoint: string, home: string, signal?: AbortSignal, cached?: VerifiedRuntimeInstance): Promise<VerifiedRuntimeInstance | undefined>;
 /** Guard every automatic middleware call against a different or replaced listener. */

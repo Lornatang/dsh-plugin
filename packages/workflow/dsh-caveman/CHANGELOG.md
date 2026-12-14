@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.17 - 2026-12-14
+
+- Update the tool and session integrations for DeepSeek Harness 0.3.0-rc.1.
+
 ## 0.1.16 - 2026-12-02
 
 - Start the verified DSH proxy and skip individual fresh or cached replacements that do not shrink in UTF-8 so the rest of the batch can still be compressed.

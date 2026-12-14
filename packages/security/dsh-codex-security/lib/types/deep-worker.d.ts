@@ -92,12 +92,9 @@ interface WorkerExecution {
 }
 interface WorkerToolsContext {
     tools: {
-        register(definition: Record<string, unknown>, options: {
-            when: (context: {
-                agent: {
-                    id?: string;
-                };
-            }) => boolean;
+        include(registry: {
+            get(name: string, scope?: object): Record<string, unknown> | undefined;
+            getAll(scope?: object): readonly Record<string, unknown>[];
         }): () => void;
     };
     on(event: string, listener: (execution: WorkerExecution, result: {

@@ -9,7 +9,6 @@ updates:
       - /packages/access/dsh-frontgate
       - /packages/integrations/dsh-atlassian
       - /packages/integrations/dsh-github
-      - /packages/integrations/dsh-notion
       - /packages/security/dsh-codex-security
       - /packages/security/dsh-security-audit
       - /packages/workflow/dsh-caveman

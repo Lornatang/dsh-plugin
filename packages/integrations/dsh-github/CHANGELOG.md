@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.16 - 2026-12-14
+
+- Align Cordis, Schemastery, and the tool pipeline tests with DeepSeek Harness 0.3.0-rc.1.
+
 ## 0.1.15 - 2026-12-08
 
 - Request the `context` and `users` toolsets by default, matching GitHub's default toolset, so profile and team tools such as `get_me` are available.

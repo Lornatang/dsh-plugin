@@ -5,12 +5,13 @@ import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import LlmRuntime, { createUserMessage, LlmAdapter } from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import SessionData from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import SkillRegistry from '@deepseek-ai/dsh-skill'
@@ -37,13 +38,14 @@ test('historical usage combines stored and live sessions without counting fork h
   try {
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionData)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(JsonlSessionPersistence, { root: directory })
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
     await ctx.plugin(AgentRegistry)
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     await ctx.plugin(SkillRegistry)
     await ctx.plugin(plugin, { defaultMode: 'manual', inputCompression: false })
     ctx.llm.registerAdapter(['mock'], new UsageAdapter())
@@ -52,7 +54,11 @@ test('historical usage combines stored and live sessions without counting fork h
     await old.dispose()
     const active = await ctx.agents.create({ sessionId: 'stats-active', agentOptions: { provider: 'mock', model: 'mock' } })
     await send(active.agent, 'Live session.')
-    ctx.sessions.fork(active.agent.session, undefined, 'stats-fork')
+    const seed = active.agent.session.snapshotEvents()
+    await ctx.agents.create({
+      sessionId: 'stats-fork', meta: { parentSession: active.agent.session.id, isSeeded: true },
+      seed, inheritedEventCount: seed.length, agentOptions: { provider: 'mock', model: 'mock' },
+    })
     await send(active.agent, '/caveman-stats --all')
     let report = active.agent.session.snapshotEvents().filter(event => event.type === 'user/message' && event.data.source.kind === 'dsh-caveman-stats').at(-1).data.content[0].text
     assert.match(report, /Sessions counted: 3/)

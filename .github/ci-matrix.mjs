@@ -34,7 +34,7 @@ const include = affected().flatMap(pkg => {
   const primary = { package: pkg, node: '24', os: linux, auditOnly }
   if (auditOnly) return [primary]
   const integration = name === 'dsh-caveman' ? name :
-    pkg.startsWith('packages/integrations/') || name === 'dsh-frontgate' ? 'dsh' : ''
+    pkg.startsWith('packages/integrations/') || ['dsh-frontgate', 'dsh-security-audit'].includes(name) ? 'dsh' : ''
   const extra = [[minimum, linux], ...(additional[name] ?? [])]
   return [{ ...primary, integration }, ...extra.map(([node, os]) => ({ package: pkg, node, os }))]
 })

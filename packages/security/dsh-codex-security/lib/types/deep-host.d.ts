@@ -1,7 +1,7 @@
 import type { DeepActivation, DeepHost } from './deep-coordinator.js';
 interface Provider {
     inheritsParentContext: boolean;
-    prepareContinuable?: unknown;
+    continuable?: boolean;
     capabilities: {
         agentPreset?: boolean;
         outputSchema?: boolean;

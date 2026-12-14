@@ -11,8 +11,6 @@ English | [中文](README.zh.md)
 
 `dsh-github` connects a DeepSeek Harness profile to GitHub's hosted MCP server. It registers the server's tools for repository files, issues, pull requests and Actions, and adds a GitHub connection page to the Web client. Connect by authorizing in a browser, with an already authenticated GitHub CLI, or with a personal access token; the bridge asks DSH for approval before calls that are not marked read-only by the server. The package includes the public Client ID of its GitHub OAuth app. Available tools and account permissions are defined by GitHub.
 
-Requires DeepSeek Harness `0.2.3-alpha.2` or later.
-
 ## Table of Contents
 
 - [Use this package](#use-this-package)
