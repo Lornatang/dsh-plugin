@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.16 - 2026-12-15
+
+- Fix the Windows native input helpers to return decoded file content and line counts, restoring validators on Windows.
+
 ## 0.1.15 - 2026-12-15
 
 - Sync the skill with Cloudflare security-audit-skill `main` at `15939b9` (68 commits since `c1c8a8c`), including the scripted unit-review and diff-review workflows, threat-model and delegation guidance, dependency checks, framework and organization context, expanded validators, and upstream security fixes.

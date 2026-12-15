@@ -102,7 +102,7 @@ function withPinnedFile(file, limit, label, consume) {
     if (!native.size(handle, size)) fail(`${label} size could not be read safely`)
     if (size.readBigInt64LE(0) < 0n) fail(`${label} size could not be read safely`)
     if (size.readBigInt64LE(0) > BigInt(limit)) fail(`${label} exceeds ${limit} byte limit`)
-    consume({ handle, native, limit, label, expected: Number(size.readBigInt64LE(0)) })
+    return consume({ handle, native, limit, label, expected: Number(size.readBigInt64LE(0)) })
   } finally {
     for (const handle of handles.reverse()) native.close(handle)
   }
