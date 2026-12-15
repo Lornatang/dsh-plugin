@@ -88,7 +88,7 @@ dsh plugin --profile <name> add ./lornatang-dsh-superpowers-<version>.tgz
 ## 延伸阅读
 
 - 软件包发布记录。[CHANGELOG.md](CHANGELOG.md)
-- 上游版本和工作流指南。[Superpowers v7.0.2](https://github.com/obra/superpowers/releases/tag/v7.0.2)
+- 上游版本和工作流指南。[Superpowers v7.1.0](https://github.com/obra/superpowers/releases/tag/v7.1.0)
 - 头脑风暴可视化协作的使用说明。[可视化协作指南](vendor/superpowers/skills/brainstorming/visual-companion.md)
 - 上游提交、署名和许可。[NOTICE](NOTICE) · [MIT 许可证](vendor/superpowers/LICENSE)
 

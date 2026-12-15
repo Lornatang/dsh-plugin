@@ -11,7 +11,7 @@ Open the [current example manifest](../examples/completed-scan/scan-manifest.jso
 | `scan-manifest.json` | Immutable receipt with scan ID, target, scope, terminal status, completion time and artifact digests. |
 | `findings.json` | Semantic finding records retained at the terminal outcome. The manifest's `scan.findingsRef` points to this file. See [finding detail fields](finding-detail-fields.md) for optional evidence and analysis. |
 | `coverage.json` | Reviewed surfaces, dispositions, verified source evidence and recorded limitations for the review. |
-| `scan.review` inside the manifest | Additional excluded paths (`excludedPaths`). |
+| `scan.review` inside the manifest | Additional excluded paths (`excludedPaths`) and the count of deferred review items (`deferredCount`) when recorded. |
 | `report.md` | Human-readable report generated from the canonical documents. The [SARIF adapter](sarif-adapter.md) explains which fields survive export. |
 
 See [final report paths](scan-artifacts.md#final-report-paths) for the directory layout and optional outputs. This bundle records immutable scan observations. It is not a workflow-state database: consumers must store mutable annotations, lifecycle decisions, external links, retention policy and synchronization state separately. Retention is an explicit consumer decision; producing a sealed bundle must not silently copy it into an archive.
@@ -75,7 +75,7 @@ Use CWE taxonomy separately. Do not include file names, line numbers, scan IDs o
 
 ## Review state
 
-New scans publish `scan-manifest.json`, `findings.json` and `coverage.json`. The manifest owns scan identity, mode and configured scope. `scan.review` contains only `excludedPaths`, used when comparing scans. These values do not measure the percentage of files read.
+New scans publish `scan-manifest.json`, `findings.json` and `coverage.json`. The manifest owns scan identity, mode and configured scope. `scan.review.excludedPaths` records exclusions for comparisons. `scan.review.deferredCount` counts active deferred items at publication. Older manifests without the count have unknown deferred work. A positive count appears in the generated report and SARIF without the checkpoint details. These values do not measure the percentage of files read.
 
 A Deep parent retains configured paths and notes from accepted reviews. Worker IDs distinguish each review's surfaces and deferred items. Receipt references point to the original evidence. Merging duplicate findings preserves pending review work. If the discovery deadline arrives before a review finishes, the host preserves valid checkpoint findings and pending work with the deadline reason.
 

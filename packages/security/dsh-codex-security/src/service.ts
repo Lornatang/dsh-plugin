@@ -1010,7 +1010,7 @@ export class SecurityService {
     if (threatModel !== undefined) validateThreatModel(threatModel)
     const completedAt = nowIso()
     const findingsDocument = buildFindingsDocument(scanId, findings)
-    const sarif = toSarif(record, findings)
+    const sarif = toSarif({ ...record, status: 'completed' }, findings, { coverage, warnings })
     const report = renderReport(record, findings, coverage, { completedAt, threatModel })
     validateFindingEvidence(findings)
     assertArtifactContract('findings', findingsDocument)
@@ -1071,7 +1071,7 @@ export class SecurityService {
         artifacts,
         mode: coverage.mode,
         warnings,
-        review: { excludedPaths: record.scope.excludePaths },
+        review: { excludedPaths: record.scope.excludePaths, deferredCount: coverage.deferred.length },
       },
     }
     assertArtifactContract('scan-manifest', manifest)
@@ -1329,7 +1329,9 @@ export class SecurityService {
       return { content, mediaType: 'application/json', filename: scanId + '.json', count: findings.length, policy }
     }
     if (format === 'sarif') {
-      const content = await readFullText(join(dir, 'sarif.json')) ?? JSON.stringify(toSarif(record, findings), null, 2)
+      const stored = await readFullText(join(dir, 'sarif.json'))
+      const coverage = stored === undefined ? await readJson<CoverageDocument>(join(dir, 'coverage.json')) : undefined
+      const content = stored ?? JSON.stringify(toSarif(record, findings, { coverage: coverage ?? undefined, warnings: record.warnings }), null, 2)
       return { content, mediaType: 'application/sarif+json', filename: scanId + '.sarif.json', count: findings.length, policy }
     }
     if (format === 'csv') {

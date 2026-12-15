@@ -33,7 +33,7 @@ test('the DSH registry loads the original skill, its resources and disposes it',
     assert.equal(skill.content, original.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/u, ''))
     assert.equal(skill.resourceBase.kind, 'directory')
     assert.equal(resolve(skill.resourceBase.path), resolve(skillDir))
-    for (const file of ['RECONNAISSANCE.md', 'HUNTING.md', 'VALIDATION-AND-REPORTING.md', 'report-schema.json', 'validate-findings.cjs', 'validate-coverage-ledger.cjs']) {
+    for (const file of ['RECONNAISSANCE.md', 'HUNTING.md', 'VALIDATION-AND-REPORTING.md', 'UNIT-REVIEW.md', 'DIFF-REVIEW.md', 'THREAT-MODEL.md', 'DELEGATION.md', 'prompt-parts.md', 'report-schema.json', 'validate-findings.cjs', 'validate-coverage-ledger.cjs', 'bounded-input.cjs', 'validation-helpers.cjs', 'safe-open.cjs', 'safe-git.cjs', 'target-files.cjs', 'advise.cjs', 'deps/scan-deps.cjs', 'unit-review/plan-units.cjs', 'unit-review/merge-units.cjs', 'unit-review/cross-unit.cjs', 'unit-review/final-report.cjs', 'diff-review/build-packet.cjs', 'diff-review/gate.cjs', 'delegate/run-agents.cjs']) {
       assert.ok((await readFile(join(skill.resourceBase.path, file))).length > 0, file)
     }
     await fiber.dispose()

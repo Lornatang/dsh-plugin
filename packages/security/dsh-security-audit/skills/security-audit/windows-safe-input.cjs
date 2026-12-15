@@ -32,17 +32,17 @@ function loadWindowsApi() {
   }
 }
 
-function localPath(value) {
+function localPath(value, label) {
   if (typeof value !== 'string' || !value || value.includes('\0') || /^[\\/]{2}/u.test(value)) {
-    fail('input path must be a local regular file')
+    fail(`${label} path must be a local regular file`)
   }
   const absolute = path.resolve(value)
   const parsed = path.parse(absolute)
-  if (!/^[a-z]:\\$/iu.test(parsed.root)) fail('input path must be a local regular file')
+  if (!/^[a-z]:\\$/iu.test(parsed.root)) fail(`${label} path must be a local regular file`)
   const parts = absolute.slice(parsed.root.length).split('\\').filter(Boolean)
   if (!parts.length || parts.some(part => part.includes(':') || /[. ]$/u.test(part) ||
       /^(?:con|prn|aux|nul|clock\$|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part))) {
-    fail('input path contains a device name or unsupported component')
+    fail(`${label} path contains a device name or unsupported component`)
   }
   return { root: parsed.root, parts }
 }
@@ -51,33 +51,37 @@ function invalidHandle(handle) {
   return !handle || handle === -1n || handle === 0xffffffffffffffffn || handle === 0xffffffffn
 }
 
-/** Read a local regular file through pinned Windows handles, without following reparse points. */
-function readFileWithinLimit(file, limit) {
+function withPinnedFile(file, limit, label, consume) {
   if (!Number.isSafeInteger(limit) || limit < 0) fail('invalid input size limit')
-  const parsed = localPath(file)
+  const parsed = localPath(file, label)
   const native = loadWindowsApi()
   const driveType = native.drive(parsed.root)
-  if (![2, 3, 5, 6].includes(driveType)) fail('input path must be on a local drive')
+  if (![2, 3, 5, 6].includes(driveType)) fail(`${label} path must be on a local drive`)
   const targetBuffer = Buffer.alloc(65536)
   const targetLength = native.query(parsed.root.slice(0, 2), targetBuffer, targetBuffer.length / 2)
-  if (!targetLength || targetLength > targetBuffer.length / 2) fail('input path must be on a direct local drive')
+  if (!targetLength || targetLength > targetBuffer.length / 2) fail(`${label} path must be on a direct local drive`)
   const device = targetBuffer.toString('utf16le', 0, targetLength * 2).split('\0')[0]
-  if (!/^\\Device\\[^\\]+$/iu.test(device)) fail('input path must be on a direct local drive')
+  if (!/^\\Device\\[^\\]+$/iu.test(device)) fail(`${label} path must be on a direct local drive`)
   const handles = []
 
   function open(target, directory) {
     const access = directory ? 0x80 : 0x80000000
     const share = 1
-    const flags = directory ? 0x02200000 : 0x00200080
+    // Open reparse points themselves rather than following them; backup semantics
+    // let the leaf open as a directory so it can be rejected as a non-file.
+    const flags = 0x02200000 | (directory ? 0 : 0x80)
     const handle = native.create(path.toNamespacedPath(target), access, share, null, 3, flags, null)
-    if (invalidHandle(handle)) fail('input could not be opened safely')
+    if (invalidHandle(handle)) fail(`${label} could not be opened safely`)
     handles.push(handle)
-    if (native.type(handle) !== 1) fail('input must be a regular disk file')
+    if (native.type(handle) !== 1) fail(`${label} must be a regular disk file`)
     const attributes = Buffer.alloc(8)
-    if (!native.info(handle, 9, attributes, attributes.length)) fail('input attributes could not be read safely')
+    if (!native.info(handle, 9, attributes, attributes.length)) fail(`${label} attributes could not be read safely`)
     const bits = attributes.readUInt32LE(0)
-    if (bits & 0x400) fail('input path must not contain a symlink or reparse point')
-    if (directory ? !(bits & 0x10) : !!(bits & 0x10)) fail('input must be a regular file')
+    if (bits & 0x400) {
+      if (directory) fail(`${label} path must not contain a symlink or reparse point`)
+      fail(`${label} must not be a symlink; use --unsafe-open (SECURITY_AUDIT_UNSAFE_OPEN=1) to read its target at your own risk`)
+    }
+    if (directory ? !(bits & 0x10) : !!(bits & 0x10)) fail(`${label} must be a regular file`)
     return handle
   }
 
@@ -85,9 +89,9 @@ function readFileWithinLimit(file, limit) {
     const root = open(parsed.root, true)
     const nameBuffer = Buffer.alloc(65536)
     const nameLength = native.finalPath(root, nameBuffer, nameBuffer.length / 2, 1)
-    if (!nameLength || nameLength >= nameBuffer.length / 2) fail('input path must be on a direct local drive')
+    if (!nameLength || nameLength >= nameBuffer.length / 2) fail(`${label} path must be on a direct local drive`)
     let current = nameBuffer.toString('utf16le', 0, nameLength * 2)
-    if (!/^\\\\\?\\Volume\{[0-9a-f-]+\}\\?$/iu.test(current)) fail('input path must be on a direct local drive')
+    if (!/^\\\\\?\\Volume\{[0-9a-f-]+\}\\?$/iu.test(current)) fail(`${label} path must be on a direct local drive`)
     if (!current.endsWith('\\')) current += '\\'
     for (const part of parsed.parts.slice(0, -1)) {
       current = path.join(current, part)
@@ -95,37 +99,67 @@ function readFileWithinLimit(file, limit) {
     }
     const handle = open(path.join(current, parsed.parts.at(-1)), false)
     const size = Buffer.alloc(8)
-    if (!native.size(handle, size)) fail('input size could not be read safely')
-    if (size.readBigInt64LE(0) < 0n) fail('input size could not be read safely')
-    if (size.readBigInt64LE(0) > BigInt(limit)) fail(`input exceeds ${limit} byte limit`)
-
-    const expected = Number(size.readBigInt64LE(0))
-    let data = Buffer.allocUnsafe(Math.min(limit, expected) + 1)
-    const count = [0]
-    let total = 0
-    while (true) {
-      if (total === data.length) {
-        if (total > limit) fail(`input exceeds ${limit} byte limit`)
-        const grown = Buffer.allocUnsafe(Math.min(limit + 1, data.length * 2))
-        data.copy(grown, 0, 0, total)
-        data = grown
-      }
-      const view = data.subarray(total)
-      if (!native.read(handle, view, view.length, count, null)) fail('input could not be read safely')
-      const bytes = count[0]
-      if (!Number.isInteger(bytes) || bytes < 0 || bytes > view.length) fail('input could not be read safely')
-      if (bytes === 0) break
-      total += bytes
-      if (total > limit) fail(`input exceeds ${limit} byte limit`)
-    }
-    try {
-      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data.subarray(0, total))
-    } catch {
-      fail('input is not valid UTF-8')
-    }
+    if (!native.size(handle, size)) fail(`${label} size could not be read safely`)
+    if (size.readBigInt64LE(0) < 0n) fail(`${label} size could not be read safely`)
+    if (size.readBigInt64LE(0) > BigInt(limit)) fail(`${label} exceeds ${limit} byte limit`)
+    consume({ handle, native, limit, label, expected: Number(size.readBigInt64LE(0)) })
   } finally {
     for (const handle of handles.reverse()) native.close(handle)
   }
 }
 
-module.exports = { readFileWithinLimit }
+/** Read a local regular file through pinned Windows handles, without following reparse points. */
+function readFileWithinLimit(file, limit, label = 'input') {
+  return withPinnedFile(file, limit, label, ({ handle, native, limit, label, expected }) => {
+    let data = Buffer.allocUnsafe(Math.min(limit, expected) + 1)
+    const count = [0]
+    let total = 0
+    while (true) {
+      if (total === data.length) {
+        if (total > limit) fail(`${label} exceeds ${limit} byte limit`)
+        const grown = Buffer.allocUnsafe(Math.min(limit + 1, data.length * 2))
+        data.copy(grown, 0, 0, total)
+        data = grown
+      }
+      const view = data.subarray(total)
+      if (!native.read(handle, view, view.length, count, null)) fail(`${label} could not be read safely`)
+      const bytes = count[0]
+      if (!Number.isInteger(bytes) || bytes < 0 || bytes > view.length) fail(`${label} could not be read safely`)
+      if (bytes === 0) break
+      total += bytes
+      if (total > limit) fail(`${label} exceeds ${limit} byte limit`)
+    }
+    try {
+      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data.subarray(0, total))
+    } catch {
+      fail(`${label} is not valid UTF-8`)
+    }
+  })
+}
+
+/** Count line endings in a bounded local regular file through pinned Windows handles. */
+function countLinesWithinLimit(file, limit, label = 'input') {
+  return withPinnedFile(file, limit, label, ({ handle, native, limit, label }) => {
+    const buffer = Buffer.allocUnsafe(64 * 1024)
+    const count = [0]
+    let total = 0
+    let lines = 0
+    let lastByte = 0x0a
+    while (true) {
+      if (!native.read(handle, buffer, buffer.length, count, null)) fail(`${label} could not be read safely`)
+      const bytes = count[0]
+      if (!Number.isInteger(bytes) || bytes < 0 || bytes > buffer.length) fail(`${label} could not be read safely`)
+      if (bytes === 0) break
+      total += bytes
+      if (total > limit) fail(`${label} exceeds ${limit} byte limit`)
+      for (let index = 0; index < bytes; index++) {
+        const byte = buffer[index]
+        if (byte === 0x0d || (byte === 0x0a && lastByte !== 0x0d)) lines++
+        lastByte = byte
+      }
+    }
+    return lastByte === 0x0a || lastByte === 0x0d ? lines : lines + 1
+  })
+}
+
+module.exports = { readFileWithinLimit, countLinesWithinLimit }

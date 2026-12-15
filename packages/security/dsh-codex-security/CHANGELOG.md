@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.22] - 2026-12-15
+
+- Track OpenAI Codex Security 0.13.0: record `scan.review.deferredCount` in new manifests, surface positive deferred counts in reports and SARIF notifications, and keep older manifests without the count readable.
+- Store the scan ID in SARIF `runs[].properties.codexSecurityScanId`, emit revision provenance for committed scans and align candidate-ID filename validation with the 0.13.0 schema.
+- Sync the adapted skills and references for Cloud finding confidence, diff finding locations and deferred-review reporting.
+
 ## [0.1.21] - 2026-12-15
 
 - Verify compatibility with DSH 0.3.0-rc.2 and update the DSH build dependencies.

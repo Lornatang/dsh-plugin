@@ -161,6 +161,22 @@ test('policy gate fails at or above the configured severity', () => {
   assert.equal(sarif.runs[0].results[0].properties['security-severity'], '8.0')
 })
 
+test('SARIF carries the scan ID and only committed revision provenance', () => {
+  const scanId = 'cs_' + 'c'.repeat(24)
+  const base = { scanId, status: 'completed', warnings: [], target: { displayName: 'demo', rootPath: '/tmp/demo', kind: 'git_diff', remote: 'https://github.com/example/repo.git', baseRevision: 'a'.repeat(40), headRevision: 'b'.repeat(40) } }
+  const committed = toSarif({ ...base, mode: 'standard' }, [], { coverage: { mode: 'branch_diff', deferred: [] } })
+  assert.equal(committed.runs[0].properties.codexSecurityScanId, scanId)
+  assert.equal(committed.runs[0].properties.codexSecurityTargetKind, 'git_diff')
+  assert.equal(committed.runs[0].automationDetails, undefined)
+  assert.deepEqual(committed.runs[0].versionControlProvenance, [{ repositoryUri: 'https://github.com/example/repo.git', revisionId: 'b'.repeat(40) }])
+  for (const mode of ['working_tree', 'diff']) {
+    const sarif = toSarif({ ...base, mode: 'standard' }, [], { coverage: { mode, deferred: [] } })
+    assert.equal(sarif.runs[0].versionControlProvenance, undefined)
+  }
+  const revision = toSarif({ ...base, mode: 'standard', target: { ...base.target, kind: 'git_revision', revision: 'deadbeef' } }, [])
+  assert.deepEqual(revision.runs[0].versionControlProvenance, [{ repositoryUri: 'https://github.com/example/repo.git', revisionId: 'deadbeef' }])
+})
+
 test('scan lifecycle seals findings, coverage, report and manifest', async () => {
   const target = await makeTarget()
   const stateDir = await tempDir('dcs-state-')

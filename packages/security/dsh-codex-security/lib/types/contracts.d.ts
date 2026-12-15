@@ -42,7 +42,11 @@ export declare function renderReport(scan: ScanRecord, findings: Finding[], cove
     completedAt: string;
     threatModel?: Record<string, unknown> | string;
 }): string;
-export declare function toSarif(scan: ScanRecord, findings: Finding[]): Record<string, unknown>;
+export interface SarifOptions {
+    coverage?: Pick<CoverageDocument, 'mode' | 'deferred'>;
+    warnings?: string[];
+}
+export declare function toSarif(scan: ScanRecord, findings: Finding[], options?: SarifOptions): Record<string, unknown>;
 export declare function toCsv(findings: Finding[]): string;
 export declare function findingStatusOf(entry?: {
     status?: FindingStatus;

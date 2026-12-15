@@ -38,7 +38,7 @@ A scan cannot be sealed with an incomplete draft or an empty surface list. Each 
 
 ## Manifest and snapshot
 
-`scan-manifest.json` contains producer, status, timestamps, target identity and snapshot digest, scope, findings reference and artifact entries with SHA-256 hashes. The manifest mode uses the coverage mode vocabulary. Optional context is omitted when absent; the host does not claim that inventory counts prove files were reviewed.
+`scan-manifest.json` contains producer, status, timestamps, target identity and snapshot digest, scope, findings reference and artifact entries with SHA-256 hashes. `scan.review` records the excluded paths and the active deferred review count at publication; manifests without `deferredCount` remain readable with unknown deferred work. The manifest mode uses the coverage mode vocabulary. Optional context is omitted when absent; the host does not claim that inventory counts prove files were reviewed.
 
 The snapshot identifies the bound revision and diff list and, for directory and working-tree reviews, the content of inventoried reviewable files. It is rechecked on completion. Default exclusions, the inventory cap and unreadable-file warnings limit what it covers. A revision-only diff is tied to immutable Git revisions. The snapshot is an identity for the review scope, not a hash of every byte in the repository.
 

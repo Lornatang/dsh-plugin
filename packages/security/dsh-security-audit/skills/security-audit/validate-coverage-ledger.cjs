@@ -2,9 +2,14 @@
 
 /**
  * Validates coverage-ledger.json and its canonical coverage IDs.
- * Usage: node validate-coverage-ledger.cjs <path-to-coverage-ledger.json>
+ * Usage: node validate-coverage-ledger.cjs [options] <path-to-coverage-ledger.json>
+ *
+ * Each local check artifact must be an existing regular file. The validator
+ * resolves artifact paths against the directory of the ledger file.
  */
 
+const fs = require("node:fs");
+const path = require("node:path");
 const { SafeInputError, readFileWithinLimit: readBoundedInput } = require("./bounded-input.cjs");
 const { createValidationHelpers } = require("./validation-helpers.cjs");
 
@@ -18,6 +23,7 @@ const LIMITS = Object.freeze({
   preflightValues: 500000,
   validationErrors: 100,
 });
+const MAX_INPUT_BYTES = LIMITS.inputBytes;
 const MAX_UNITS = LIMITS.units;
 const MAX_LIST_ITEMS = LIMITS.collectionItems;
 const MAX_TEXT_LENGTH = 4096;
@@ -54,6 +60,7 @@ const STATUSES = new Set([
   "deferred",
 ]);
 const ATTEMPT_STATUSES = new Set(["covered", "candidate", "blocked"]);
+const ASSIGNED_STATUSES = new Set(["in_progress", "covered", "candidate", "blocked"]);
 const ATTEMPT_FIELDS = [
   "wave",
   "status",
@@ -80,9 +87,21 @@ const PRIOR_STATUSES = new Set([
 const FINGERPRINT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$/;
 const AGENT_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const WINDOWS_RESERVED_AGENT_ID = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
+const USAGE = [
+  "Usage: node validate-coverage-ledger.cjs <path-to-coverage-ledger.json>",
+  "  Options: [--repo <checkout>] [--findings <findings.json>] [--parent <agent-id>] [--skill <dir>] [--unsafe-open]",
+  "  --repo: every starting and reviewed path exists. --findings: the candidate fingerprints and the records match.",
+  "  --parent: no live unit or check is owned by the parent agent. Block names are always checked against the skill files.",
+  "  --unsafe-open: read a symlink input through its target, and run on a platform other than Windows that cannot",
+  "  open files without following links (no O_NOFOLLOW). Both use a weaker check; use at your own risk.",
+  "  SECURITY_AUDIT_UNSAFE_OPEN=1 has the same effect.",
+  "  Each local check artifact must be an existing regular file. The validator",
+  "  resolves artifact paths against the directory of the ledger file.",
+].join("\n");
 
 const hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 
+class JsonStructureError extends Error {}
 const {
   PATH_FORBIDDEN_CHARACTER,
   WINDOWS_RESERVED_COMPONENT,
@@ -95,8 +114,6 @@ const {
   safeQuote,
 } = createValidationHelpers(LIMITS.validationErrors);
 
-class JsonStructureError extends Error {}
-
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -107,6 +124,7 @@ function preflightJsonText(contents) {
   let inString = false;
   let escaped = false;
   let totalValues = 0;
+  let keyStart = -1;
 
   function fail(message) {
     throw new JsonStructureError(`input ${message}`);
@@ -147,7 +165,7 @@ function preflightJsonText(contents) {
     countValue();
   }
 
-  function beginString() {
+  function beginString(quoteIndex) {
     const container = currentContainer();
     if (container && container.type === "object" &&
         (container.state === "firstKeyOrEnd" || container.state === "key")) {
@@ -156,10 +174,23 @@ function preflightJsonText(contents) {
         fail(`exceeds ${LIMITS.objectFields} field object limit`);
       }
       container.state = "colon";
+      keyStart = quoteIndex + 1;
     } else {
       beginValue();
     }
     inString = true;
+  }
+
+  function endKey(end) {
+    let key;
+    try {
+      key = JSON.parse(`"${contents.slice(keyStart, end)}"`);
+    } catch {
+      return;
+    }
+    const container = currentContainer();
+    if (container.keys.has(key)) fail(`has duplicate object key ${safeQuote(key)}`);
+    container.keys.add(key);
   }
 
   function beginContainer(type) {
@@ -169,7 +200,7 @@ function preflightJsonText(contents) {
     }
     containers.push(type === "array"
       ? { type, state: "firstValueOrEnd", items: 0, topLevel: containers.length === 0 }
-      : { type, state: "firstKeyOrEnd", fields: 0 });
+      : { type, state: "firstKeyOrEnd", fields: 0, keys: new Set() });
   }
 
   function closeContainer(type) {
@@ -201,13 +232,17 @@ function preflightJsonText(contents) {
         escaped = true;
       } else if (character === "\"") {
         inString = false;
+        if (keyStart !== -1) {
+          endKey(index);
+          keyStart = -1;
+        }
       }
       continue;
     }
     if (isWhitespace(character)) continue;
 
     if (character === "\"") {
-      beginString();
+      beginString(index);
     } else if (character === "[") {
       beginContainer("array");
     } else if (character === "{") {
@@ -338,6 +373,31 @@ function isOwnedArtifactPath(value, agentId) {
   return value.startsWith(prefix) && value.length > prefix.length;
 }
 
+// Returns null when the artifact is a regular file below the artifact root, or the
+// reason it is not. The root is the directory of the ledger file. No component
+// below the root may be a symlink.
+function artifactFileProblem(artifact, artifactRoot) {
+  const label = `artifact file ${safeQuote(artifact)}`;
+  if (typeof artifactRoot !== "string" || artifactRoot.length === 0) {
+    return `${label} cannot be checked without the ledger directory`;
+  }
+  const segments = artifact.split("/");
+  let current = artifactRoot;
+  for (let index = 0; index < segments.length; index++) {
+    current = path.join(current, segments[index]);
+    let stat;
+    try {
+      stat = fs.lstatSync(current);
+    } catch (error) {
+      const missing = error && (error.code === "ENOENT" || error.code === "ENOTDIR");
+      return missing ? `${label} does not exist in the ledger directory` : `${label} could not be checked`;
+    }
+    if (stat.isSymbolicLink()) return `${label} must not be or pass through a symlink`;
+    if (index === segments.length - 1 && !stat.isFile()) return `${label} must be a regular file`;
+  }
+  return null;
+}
+
 function validateStringArray(value, location, errors, options = {}) {
   const { allowEmpty = true, fingerprint = false, pathValue = false } = options;
   if (!Array.isArray(value)) {
@@ -359,7 +419,7 @@ function validateStringArray(value, location, errors, options = {}) {
   });
 }
 
-function validateChecks(value, location, errors) {
+function validateChecks(value, location, errors, artifactRoot) {
   if (!Array.isArray(value)) {
     errors.push(`${location}: expected array`);
     return;
@@ -384,6 +444,9 @@ function validateChecks(value, location, errors) {
     } else if (check.method === "local") {
       if (!isOwnedArtifactPath(check.artifact, check.agent_id)) {
         errors.push(`${base}.artifact: local check requires an artifact owned by agent ${safeQuote(isSafeAgentId(check.agent_id) ? check.agent_id : "<agent-id>")}`);
+      } else if (errors.length < LIMITS.validationErrors) {
+        const problem = artifactFileProblem(check.artifact, artifactRoot);
+        if (problem !== null) errors.push(`${base}.artifact: ${problem}`);
       }
     } else if (check.method !== "source" && check.method !== "local" && check.artifact !== null && !isSafeRelativePath(check.artifact)) {
       errors.push(`${base}.artifact: expected null or a safe output-relative path`);
@@ -457,6 +520,14 @@ function requireNonemptyArray(unit, field, base, errors) {
 }
 
 function validateStateInvariants(unit, base, errors) {
+  if (ASSIGNED_STATUSES.has(unit.status) && isObject(unit.canonical_refs)) {
+    const attackClass = unit.canonical_refs.attack_class;
+    if (typeof attackClass === "string" && attackClass.startsWith("ATTACK-CLASSES.md#") &&
+        unit.ordinary_attack_class_block !== attackClass) {
+      errors.push(`${base}.ordinary_attack_class_block: must match canonical_refs.attack_class for an assigned ordinary attack class`);
+    }
+  }
+
   const emptyEvidence = () => {
     requireEmptyArray(unit, "reviewed_paths", base, errors);
     requireEmptyArray(unit, "local_checks", base, errors);
@@ -506,7 +577,7 @@ function validateStateInvariants(unit, base, errors) {
   }
 }
 
-function validateAttempts(value, unit, base, errors) {
+function validateAttempts(value, unit, base, errors, artifactRoot) {
   if (!Array.isArray(value)) {
     errors.push(`${base}.attempts: expected array`);
     return;
@@ -514,6 +585,7 @@ function validateAttempts(value, unit, base, errors) {
   if (value.length > MAX_LIST_ITEMS) errors.push(`${base}.attempts: exceeds ${MAX_LIST_ITEMS} entries`);
 
   const priorOwners = new Set();
+  const priorCheckOwners = new Set();
   const priorArtifacts = new Set();
   let previousWave = 0;
   value.slice(0, MAX_LIST_ITEMS).forEach((attempt, index) => {
@@ -542,11 +614,13 @@ function validateAttempts(value, unit, base, errors) {
       errors.push(`${attemptBase}.agent_id: archived attempt requires a canonical lowercase agent ID`);
     } else if (priorOwners.has(attempt.agent_id)) {
       errors.push(`${attemptBase}.agent_id: assignment owner must be fresh for each attempt`);
+    } else if (priorCheckOwners.has(attempt.agent_id)) {
+      errors.push(`${attemptBase}.agent_id: prior verifier owner evidence must remain in its earlier attempt`);
     } else {
       hasFreshOwner = true;
     }
     validateStringArray(attempt.reviewed_paths, `${attemptBase}.reviewed_paths`, errors, { pathValue: true });
-    validateChecks(attempt.local_checks, `${attemptBase}.local_checks`, errors);
+    validateChecks(attempt.local_checks, `${attemptBase}.local_checks`, errors, artifactRoot);
     validateReviewedPathOwnership(attempt, attemptBase, errors);
     validateStringArray(attempt.result_fingerprints, `${attemptBase}.result_fingerprints`, errors, { fingerprint: true });
     validateStringArray(attempt.unresolved, `${attemptBase}.unresolved`, errors);
@@ -554,21 +628,31 @@ function validateAttempts(value, unit, base, errors) {
     validateStateInvariants(attempt, attemptBase, errors);
 
     if (Array.isArray(attempt.local_checks)) {
+      const attemptArtifacts = new Set();
+      const currentCheckOwners = new Set();
       attempt.local_checks.forEach((check, checkIndex) => {
         if (!isObject(check)) return;
         if (priorOwners.has(check.agent_id)) {
           errors.push(`${attemptBase}.local_checks[${checkIndex}].agent_id: prior assignment owner evidence must remain in its earlier attempt`);
+        } else if (priorCheckOwners.has(check.agent_id)) {
+          errors.push(`${attemptBase}.local_checks[${checkIndex}].agent_id: prior verifier owner evidence must remain in its earlier attempt`);
         }
         if (typeof check.artifact === "string" && priorArtifacts.has(check.artifact)) {
           errors.push(`${attemptBase}.local_checks[${checkIndex}].artifact: artifact from an earlier attempt cannot be reused`);
         }
-        if (check.method === "local" && typeof check.artifact === "string") priorArtifacts.add(check.artifact);
+        if (isSafeAgentId(check.agent_id)) currentCheckOwners.add(check.agent_id);
+        if (check.method === "local" && typeof check.artifact === "string") attemptArtifacts.add(check.artifact);
       });
+      // Register artifacts and owners after validation so checks in this attempt can share them.
+      for (const artifact of attemptArtifacts) priorArtifacts.add(artifact);
+      for (const owner of currentCheckOwners) priorCheckOwners.add(owner);
     }
     if (hasFreshOwner) priorOwners.add(attempt.agent_id);
   });
 
   if (isSafeAgentId(unit.agent_id) && priorOwners.has(unit.agent_id)) {
+    errors.push(`${base}.agent_id: current assignment owner must be fresh after reassignment`);
+  } else if (isSafeAgentId(unit.agent_id) && priorCheckOwners.has(unit.agent_id)) {
     errors.push(`${base}.agent_id: current assignment owner must be fresh after reassignment`);
   }
   if (Array.isArray(unit.local_checks)) {
@@ -576,6 +660,8 @@ function validateAttempts(value, unit, base, errors) {
       if (!isObject(check)) return;
       if (priorOwners.has(check.agent_id)) {
         errors.push(`${base}.local_checks[${index}].agent_id: prior assignment owner evidence must remain in its archived attempt`);
+      } else if (priorCheckOwners.has(check.agent_id)) {
+        errors.push(`${base}.local_checks[${index}].agent_id: prior verifier owner evidence must remain in its archived attempt`);
       }
       if (typeof check.artifact === "string" && priorArtifacts.has(check.artifact)) {
         errors.push(`${base}.local_checks[${index}].artifact: artifact from an archived attempt cannot be reused`);
@@ -584,7 +670,7 @@ function validateAttempts(value, unit, base, errors) {
   }
 }
 
-function collectUnitErrors(unit, index) {
+function collectUnitErrors(unit, index, artifactRoot) {
   const errors = createErrorList();
   const base = `$[${index}]`;
   if (!isObject(unit)) return [`${base}: expected object`];
@@ -641,15 +727,22 @@ function collectUnitErrors(unit, index) {
       }
     });
   }
+  if (typeof unit.ordinary_attack_class_block === "string" && Array.isArray(unit.excluded_blocks)) {
+    unit.excluded_blocks.forEach((entry, blockIndex) => {
+      if (isObject(entry) && entry.block === unit.ordinary_attack_class_block) {
+        errors.push(`${base}.excluded_blocks[${blockIndex}].block: block is also the ordinary attack-class block`);
+      }
+    });
+  }
 
   if (!PRIOR_STATUSES.has(unit.prior_status)) errors.push(`${base}.prior_status: invalid value ${safeQuote(unit.prior_status)}`);
   if (!STATUSES.has(unit.status)) errors.push(`${base}.status: invalid value ${safeQuote(unit.status)}`);
   if (!Number.isInteger(unit.wave) || unit.wave < 1) errors.push(`${base}.wave: expected a positive integer`);
   if (unit.agent_id !== null && !isSafeAgentId(unit.agent_id)) errors.push(`${base}.agent_id: expected null or a safe agent ID`);
 
-  validateAttempts(unit.attempts, unit, base, errors);
+  validateAttempts(unit.attempts, unit, base, errors, artifactRoot);
   validateStringArray(unit.reviewed_paths, `${base}.reviewed_paths`, errors, { pathValue: true });
-  validateChecks(unit.local_checks, `${base}.local_checks`, errors);
+  validateChecks(unit.local_checks, `${base}.local_checks`, errors, artifactRoot);
   validateReviewedPathOwnership(unit, base, errors);
   validateStringArray(unit.result_fingerprints, `${base}.result_fingerprints`, errors, { fingerprint: true });
   validateStringArray(unit.unresolved, `${base}.unresolved`, errors);
@@ -659,11 +752,12 @@ function collectUnitErrors(unit, index) {
   return errors;
 }
 
-function readFileWithinLimit(file) {
-  return readBoundedInput(file, LIMITS.inputBytes);
+// unsafeOpen: see bounded-input.cjs. label names the file in refusals.
+function readFileWithinLimit(file, unsafeOpen = false, label = "input") {
+  return readBoundedInput(file, MAX_INPUT_BYTES, { unsafeOpen, label });
 }
 
-function validateDocument(ledger) {
+function validateDocument(ledger, artifactRoot) {
   const errors = createErrorList();
   if (!Array.isArray(ledger)) {
     errors.push("$: expected a top-level array");
@@ -682,7 +776,7 @@ function validateDocument(ledger) {
   let previousId = null;
   for (let index = 0; index < ledger.length && errors.length < LIMITS.validationErrors; index++) {
     const unit = ledger[index];
-    errors.push(...collectUnitErrors(unit, index));
+    errors.push(...collectUnitErrors(unit, index, artifactRoot));
     if (errors.length >= LIMITS.validationErrors) break;
     if (!isObject(unit) || typeof unit.coverage_id !== "string") continue;
 
@@ -710,15 +804,85 @@ function validateDocument(ledger) {
   return errors;
 }
 
-function run(file) {
-  if (!file) {
-    console.error("Usage: node validate-coverage-ledger.cjs <path-to-coverage-ledger.json>");
+/**
+ * Checks that need more than the ledger: the block names exist in the class files of the skill, the paths exist in
+ * the checkout, the candidate fingerprints match findings.json, and no live unit or check is owned by the parent.
+ */
+function crossChecks(ledger, opts) {
+  const errors = [];
+  const fileCache = new Map();
+  const blockExists = (ref) => {
+    const at = ref.indexOf("#");
+    if (at < 1) return false;
+    const file = ref.slice(0, at);
+    const name = ref.slice(at + 1).trim();
+    if (!/^[A-Z0-9-]+\.md$/.test(file)) return false;
+    if (!fileCache.has(file)) {
+      let text = null;
+      try { text = fs.readFileSync(path.join(opts.skill, file), "utf8"); } catch { /* no such file */ }
+      fileCache.set(file, text);
+    }
+    const text = fileCache.get(file);
+    if (!text || !name) return false;
+    return text.split("\n").some((line) => {
+      const t = line.trim();
+      return (/^#{1,6} /.test(t) && t.replace(/^#+ /, "").startsWith(name)) || t.startsWith(`**${name}**`) || t.startsWith(`- **${name}`) || t.includes(`**${name}**`);
+    });
+  };
+  const exists = (rel) => {
+    try { return fs.existsSync(path.join(opts.repo, rel)); } catch { return false; }
+  };
+  const live = new Set();
+  const any = new Set();
+  ledger.forEach((unit, index) => {
+    if (!unit || typeof unit !== "object") return;
+    const base = `$[${index}]`;
+    const refs = [unit.ordinary_attack_class_block, ...(unit.selected_companion_blocks || []), ...(unit.excluded_blocks || []).map((e) => e && e.block)];
+    for (const ref of refs) if (typeof ref === "string" && !blockExists(ref)) errors.push(`${base}: block ${safeQuote(ref)} is not a heading or a bold class name in the skill files`);
+    if (opts.repo) {
+      for (const rel of [...(unit.starting_paths || []), ...(unit.reviewed_paths || [])]) {
+        if (typeof rel === "string" && !exists(rel.replace(/:\d+(-\d+)?$/, ""))) errors.push(`${base}: path ${safeQuote(rel)} is not in the checkout`);
+      }
+    }
+    if (opts.parent) {
+      if (unit.agent_id === opts.parent) errors.push(`${base}.agent_id: the parent owns this unit; a delegated agent must own it`);
+      for (const check of unit.local_checks || []) if (check && check.agent_id === opts.parent) errors.push(`${base}.local_checks: a check is owned by the parent`);
+    }
+    for (const fp of unit.result_fingerprints || []) { live.add(fp); any.add(fp); }
+    for (const attempt of unit.attempts || []) for (const fp of (attempt && attempt.result_fingerprints) || []) any.add(fp);
+  });
+  if (opts.findings) {
+    let records = [];
+    try {
+      records = JSON.parse(readFileWithinLimit(opts.findings, opts.unsafeOpen === true, "--findings"));
+    } catch (error) {
+      errors.push(error instanceof SafeInputError ? error.message : `--findings: cannot read ${safeQuote(opts.findings)}`);
+    }
+    const inFindings = new Set((Array.isArray(records) ? records : []).map((r) => r && r.fingerprint).filter(Boolean));
+    for (const fp of live) if (!inFindings.has(fp)) errors.push(`fingerprint ${safeQuote(fp)} of a candidate unit has no record in findings.json`);
+    for (const fp of inFindings) if (!any.has(fp)) errors.push(`fingerprint ${safeQuote(fp)} of findings.json is in no unit or archived attempt of the ledger`);
+  }
+  return errors;
+}
+
+function run(argv) {
+  const opts = { skill: __dirname, repo: null, findings: null, parent: null, unsafeOpen: false };
+  const positional = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === "--unsafe-open") { opts.unsafeOpen = true; continue; }
+    const key = { "--repo": "repo", "--skill": "skill", "--findings": "findings", "--parent": "parent" }[argv[i]];
+    if (key && i + 1 < argv.length) { opts[key] = argv[i + 1]; i += 1; continue; }
+    positional.push(argv[i]);
+  }
+  if (positional.length !== 1 || positional[0] === "" || positional[0].startsWith("-")) {
+    console.error(USAGE);
     return 1;
   }
+  const file = positional[0];
 
   let contents;
   try {
-    contents = readFileWithinLimit(file);
+    contents = readFileWithinLimit(file, opts.unsafeOpen);
   } catch (error) {
     const reason = error instanceof SafeInputError ? error.message : "input could not be opened or read safely";
     console.error(`Failed to read coverage ledger: ${reason}`);
@@ -742,7 +906,8 @@ function run(file) {
 
   let errors;
   try {
-    errors = validateDocument(ledger);
+    errors = validateDocument(ledger, path.dirname(path.resolve(file)));
+    if (Array.isArray(ledger) && !errors.length) errors = crossChecks(ledger, opts).slice(0, LIMITS.validationErrors);
   } catch {
     console.error("Failed to validate coverage ledger: unexpected validation error");
     return 1;
@@ -764,6 +929,7 @@ module.exports = {
   VISIBLE_CONTENT,
   WINDOWS_RESERVED_COMPONENT,
   canonicalCoverageId,
+  crossChecks,
   encodeCanonicalRef,
   hasVisibleProse,
   isSafeAgentId,
@@ -773,4 +939,4 @@ module.exports = {
   validateDocument,
 };
 
-if (require.main === module) process.exit(run(process.argv[2]));
+if (require.main === module) process.exit(run(process.argv.slice(2)));

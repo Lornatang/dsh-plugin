@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.15 - 2026-12-15
+
+- Sync the skill with Cloudflare security-audit-skill `main` at `15939b9` (68 commits since `c1c8a8c`), including the scripted unit-review and diff-review workflows, threat-model and delegation guidance, dependency checks, framework and organization context, expanded validators, and upstream security fixes.
+- Extend the report validators with source-location checks (`--repo`), explicit unsafe-open opt-in, coverage cross-checks, artifact-file checks, duplicate-key and object-field limits, and the upstream canonicalization and state rules.
+- Keep DSH bounded readers and native Windows handle protection as the default input path; add the documented `--unsafe-open` opt-in with warnings and fail-closed behavior where safe open flags are unavailable.
+- Include the upstream script tests and fixtures in the package test run, plus the OMP source boundary test when Python is available; document the updated behavior and upstream baseline.
+
 ## 0.1.14 - 2026-12-15
 
 - Align the skill registry dependency with DeepSeek Harness 0.3.0-rc.2.

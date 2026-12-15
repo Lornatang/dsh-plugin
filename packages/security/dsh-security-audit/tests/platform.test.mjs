@@ -12,6 +12,7 @@ test('validators fail closed on unsupported platforms', { skip: safeOpen || proc
   for (const script of ['validate-findings.cjs', 'validate-coverage-ledger.cjs']) {
     const result = spawnSync(process.execPath, [fileURLToPath(new URL(script, directory)), fileURLToPath(new URL('report-schema.json', directory))], { encoding: 'utf8' })
     assert.equal(result.status, 1, script)
-    assert.match(result.stderr, /OS no-follow and nonblocking input protection is unavailable/u, script)
+    assert.match(result.stderr, /this platform cannot open files without following links \(no O_NOFOLLOW\)/u, script)
+    assert.match(result.stderr, /--unsafe-open \(SECURITY_AUDIT_UNSAFE_OPEN=1\)/u, script)
   }
 })

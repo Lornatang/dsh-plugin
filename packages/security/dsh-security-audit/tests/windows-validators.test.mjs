@@ -50,6 +50,16 @@ test('Windows bounded reads preserve multi-chunk UTF-8 and the exact byte limit'
   assert.throws(() => readFileWithinLimit(file, bytes - 1), /input exceeds .* byte limit/u)
 })
 
+test('Windows bounded line counting follows LF, CRLF, and CR line endings', { skip: process.platform !== 'win32' }, async () => {
+  const { countLinesWithinLimit } = createRequire(import.meta.url)('../skills/security-audit/windows-safe-input.cjs')
+  const file = join(root, 'lines.txt')
+  for (const [contents, lines] of [['', 0], ['a', 1], ['a\n', 1], ['a\r\n', 1], ['a\r\nb', 2], ['a\rb\r', 2], ['a\r\n\nb\n', 3]]) {
+    await writeFile(file, contents)
+    assert.equal(countLinesWithinLimit(file, Buffer.byteLength(contents)), lines, JSON.stringify(contents))
+    assert.throws(() => countLinesWithinLimit(file, Buffer.byteLength(contents) - 1), /exceeds .* byte limit/u)
+  }
+})
+
 test('POSIX bounded reads handle growth after stat without passing the byte limit', {
   skip: process.platform === 'win32' || !fs.constants.O_NOFOLLOW || !fs.constants.O_NONBLOCK,
 }, async (t) => {

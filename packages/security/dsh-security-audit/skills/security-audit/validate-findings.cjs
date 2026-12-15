@@ -2,14 +2,18 @@
 
 /**
  * Validates findings.json against report-schema.json.
- * Usage: node validate-findings.cjs <path-to-findings.json>
+ * Usage: node validate-findings.cjs [--repo <dir>] [--unsafe-open] <path-to-findings.json>
+ *
+ * With --repo, each trace and evidence location must also name a regular file
+ * inside <dir> and a line that is not past the last line of that file.
  *
  * This is a dependency-free interpreter for the JSON Schema keywords used by
  * report-schema.json, plus finding-specific checks that are clearer in code.
  */
 
+const fs = require("fs");
 const path = require("path");
-const { SafeInputError, readFileWithinLimit } = require("./bounded-input.cjs");
+const { SafeInputError, readFileWithinLimit: readBoundedInput, countLinesWithinLimit: countBoundedLines } = require("./bounded-input.cjs");
 const { createValidationHelpers, hasValidUnicodeScalarValues } = require("./validation-helpers.cjs");
 
 const hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
@@ -43,12 +47,28 @@ const LIMITS = Object.freeze({
   inputBytes: 5 * 1024 * 1024,
   nestingDepth: 64,
   arrayItems: 1000,
+  objectFields: 1000,
   canonicalKeyBytes: 1024 * 1024,
   uniqueSetBytes: 5 * 1024 * 1024,
   validationErrors: 100,
+  sourceFileBytes: 64 * 1024 * 1024,
+  // Line numbers above this are not real source locations, and a consumer
+  // reading the report into a 32-bit integer cannot hold them. The schema only
+  // bounds `line` from below, and `Number.isInteger` is true for 1e21 and
+  // 1e308, which JSON re-serializes in exponential form.
+  sourceLine: 2147483647,
 });
-const PARSED_JSON = Symbol("parsed JSON");
-
+const USAGE = [
+  "Usage: node validate-findings.cjs [--repo <dir>] [--unsafe-open] <path-to-findings.json>",
+  "  --repo <dir>   Also check each trace and evidence location against the source",
+  "                 in <dir>. The file must be a regular file inside <dir>. The line",
+  "                 must not be past the last line of the file.",
+  "  --unsafe-open  Read a symlink input through its target, and run on a platform",
+  "                 other than Windows that cannot open files without following",
+  "                 links (no O_NOFOLLOW). Both use a weaker check; use at your own",
+  "                 risk. SECURITY_AUDIT_UNSAFE_OPEN=1 has the same effect.",
+].join("\n");
+class JsonStructureError extends Error {}
 const {
   PATH_FORBIDDEN_CHARACTER,
   WINDOWS_RESERVED_COMPONENT,
@@ -60,8 +80,6 @@ const {
   isSafeRelativePath: isSafeRelativeSourcePath,
   safeQuote,
 } = createValidationHelpers(LIMITS.validationErrors);
-
-class JsonStructureError extends Error {}
 
 function propertyPath(base, key) {
   return /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)
@@ -178,6 +196,9 @@ function collectDataLimitErrors(value, location = "$data") {
       }
     } else {
       const keys = Object.keys(current.value);
+      if (keys.length > LIMITS.objectFields) {
+        return [escapeUnsafeDiagnosticCharacters(`${current.location}: exceeds ${LIMITS.objectFields} object fields`)];
+      }
       for (let index = keys.length - 1; index >= 0; index--) {
         const key = keys[index];
         const child = current.value[key];
@@ -325,12 +346,22 @@ function validate(value, schema, p, errors, parsedJson = false) {
     if (passingIndexes.length !== 1) {
       errors.push(`${p}: must match exactly one schema in oneOf; matched ${passingIndexes.length}`);
       if (passingIndexes.length === 0 && value !== null && typeof value === "object" && !Array.isArray(value)) {
-        const matchingDiscriminators = schema.oneOf
-          .map((branch, index) => ({ discriminator: findDiscriminator(branch), index }))
+        const discriminators = schema.oneOf
+          .map((branch, index) => ({ discriminator: findDiscriminator(branch), index }));
+        const matchingDiscriminators = discriminators
           .filter(({ discriminator }) => discriminator && hasOwn(value, discriminator.key) && deepEqual(value[discriminator.key], discriminator.value));
         if (matchingDiscriminators.length === 1) {
           const index = matchingDiscriminators[0].index;
           errors.push(...(results[index] ?? collectUnchecked(value, schema.oneOf[index], p, parsedJson)));
+        } else if (matchingDiscriminators.length === 0 && discriminators.every(({ discriminator }) => discriminator && discriminator.key === discriminators[0].discriminator.key)) {
+          // No branch claims this value, so name the shared discriminator instead of leaving only "matched 0".
+          const key = discriminators[0].discriminator.key;
+          if (hasOwn(value, key)) {
+            const allowed = discriminators.map(({ discriminator }) => safeQuote(discriminator.value)).join(", ");
+            errors.push(`${propertyPath(p, key)}: invalid value ${safeQuote(value[key])} (expected one of ${allowed})`);
+          } else {
+            errors.push(`${p}: missing required field ${safeQuote(key)}`);
+          }
         }
       }
     }
@@ -354,6 +385,7 @@ function validate(value, schema, p, errors, parsedJson = false) {
       if (!hasOwn(value, req)) errors.push(`${p}: missing required field ${safeQuote(req)}`);
     }
     for (const key of Object.keys(value)) {
+      if (errors.length >= LIMITS.validationErrors) break;
       if (hasOwn(schema, "properties") && hasOwn(schema.properties, key)) {
         validate(value[key], schema.properties[key], propertyPath(p, key), errors, parsedJson);
       } else if (hasOwn(schema, "additionalProperties") && schema.additionalProperties === false) {
@@ -454,8 +486,8 @@ function collectFindingSemanticErrors(findings) {
       if (!hasOwn(finding, field) || !Array.isArray(finding[field])) continue;
       finding[field].forEach((entry, entryIndex) => {
         if (!entry || typeof entry !== "object" || Array.isArray(entry)) return;
-        if (hasOwn(entry, "line") && (!Number.isInteger(entry.line) || entry.line < 1)) {
-          errors.push(`${base}.${field}[${entryIndex}].line: must be a positive integer`);
+        if (hasOwn(entry, "line") && (!Number.isInteger(entry.line) || entry.line < 1 || entry.line > LIMITS.sourceLine)) {
+          errors.push(`${base}.${field}[${entryIndex}].line: must be a positive integer no greater than ${LIMITS.sourceLine}`);
         }
         if (hasOwn(entry, "file") && !isSafeRelativeSourcePath(entry.file)) {
           errors.push(`${base}.${field}[${entryIndex}].file: must be a safe repository-relative source path`);
@@ -527,23 +559,28 @@ function collectFindingSemanticErrors(findings) {
   return errors;
 }
 
-function validateDocument(findings, schema, source) {
+// options.unsafeOpen: see bounded-input.cjs. options.parsedJson skips impossible
+// schema branches for JSON-parsed input without changing diagnostics.
+function validateDocument(findings, schema, repoRoot = null, options = {}) {
   const schemaErrors = collectSchemaErrors(schema);
   if (schemaErrors.length > 0) return schemaErrors;
   const limitErrors = collectDataLimitErrors(findings, "$");
   if (limitErrors.length > 0) return limitErrors;
-  const errors = collectUnchecked(findings, schema, "$", source === PARSED_JSON);
+  const errors = collectUnchecked(findings, schema, "$", options.parsedJson === true);
   if (errors.length < LIMITS.validationErrors) {
     errors.push(...collectFindingSemanticErrors(findings));
+  }
+  if (repoRoot !== null && errors.length < LIMITS.validationErrors) {
+    errors.push(...collectSourceLocationErrors(findings, repoRoot, options.unsafeOpen === true));
   }
   return errors;
 }
 
-function loadSchema(schemaPath) {
+function loadSchema(schemaPath, unsafeOpen = false) {
   let contents;
   let schema;
   try {
-    contents = readFileWithinLimit(schemaPath, LIMITS.inputBytes);
+    contents = readFileWithinLimit(schemaPath, unsafeOpen);
     schema = JSON.parse(contents);
   } catch (error) {
     if (error instanceof SafeInputError) throw error;
@@ -554,6 +591,86 @@ function loadSchema(schemaPath) {
   return schema;
 }
 
+function readFileWithinLimit(file, unsafeOpen = false, label = "input") {
+  return readBoundedInput(file, LIMITS.inputBytes, { unsafeOpen, label });
+}
+
+function countLinesWithinLimit(file, label, unsafeOpen) {
+  return countBoundedLines(file, LIMITS.sourceFileBytes, { unsafeOpen, label });
+}
+
+function resolveRepositoryRoot(directory) {
+  if (typeof directory !== "string" || directory.length === 0) return null;
+  try {
+    const root = fs.realpathSync(directory);
+    return fs.statSync(root).isDirectory() ? root : null;
+  } catch {
+    return null;
+  }
+}
+
+function isPathInside(root, candidate) {
+  const relative = path.relative(root, candidate);
+  return relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
+// Returns the line count of one repository file, or the reason the file is not usable.
+function inspectSourceFile(root, file, unsafeOpen) {
+  const label = `source file ${safeQuote(file)}`;
+  let resolved;
+  try {
+    resolved = fs.realpathSync(path.join(root, ...file.split("/")));
+  } catch (error) {
+    const missing = error && (error.code === "ENOENT" || error.code === "ENOTDIR");
+    return { reason: missing ? `${label} does not exist in the repository directory` : `${label} could not be opened or read safely` };
+  }
+  if (!isPathInside(root, resolved)) {
+    return { reason: `${label} resolves outside the repository directory` };
+  }
+  try {
+    return { lines: countLinesWithinLimit(resolved, label, unsafeOpen) };
+  } catch (error) {
+    return { reason: error instanceof SafeInputError ? error.message : `${label} could not be opened or read safely` };
+  }
+}
+
+function collectSourceLocationErrors(findings, repoRoot, unsafeOpen) {
+  const errors = createErrorList();
+  if (!Array.isArray(findings)) return errors;
+  const root = resolveRepositoryRoot(repoRoot);
+  if (root === null) {
+    errors.push("$: repository directory must be an existing directory");
+    return errors;
+  }
+
+  const inspected = new Map();
+  findings.forEach((finding, index) => {
+    if (errors.length >= LIMITS.validationErrors) return;
+    if (!finding || typeof finding !== "object" || Array.isArray(finding)) return;
+    for (const field of ["trace", "evidence"]) {
+      if (!hasOwn(finding, field) || !Array.isArray(finding[field])) continue;
+      finding[field].forEach((entry, entryIndex) => {
+        if (errors.length >= LIMITS.validationErrors) return;
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) return;
+        // The schema and semantic checks already report a missing or malformed file or line.
+        if (!hasOwn(entry, "file") || !isSafeRelativeSourcePath(entry.file)) return;
+        if (!hasOwn(entry, "line") || !Number.isInteger(entry.line) || entry.line < 1 || entry.line > LIMITS.sourceLine) return;
+
+        const base = `$[${index}].${field}[${entryIndex}]`;
+        if (!inspected.has(entry.file)) inspected.set(entry.file, inspectSourceFile(root, entry.file, unsafeOpen));
+        const source = inspected.get(entry.file);
+        if (hasOwn(source, "reason")) {
+          errors.push(`${base}.file: ${source.reason}`);
+        } else if (entry.line > source.lines) {
+          errors.push(`${base}.line: ${entry.line} is past the last line of source file ${safeQuote(entry.file)}, which has ${source.lines} line(s)`);
+        }
+      });
+    }
+  });
+
+  return errors;
+}
+
 function isJsonWhitespace(code) {
   return code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d;
 }
@@ -562,6 +679,21 @@ function enforceJsonTextLimits(contents) {
   const containers = [];
   let inString = false;
   let escaped = false;
+  let keyStart = -1;
+
+  function checkObjectKey(end) {
+    const container = containers[containers.length - 1];
+    let key;
+    try {
+      key = JSON.parse(`"${contents.slice(keyStart, end)}"`);
+    } catch {
+      return;
+    }
+    if (container.keys.has(key)) {
+      throw new JsonStructureError(`input has duplicate object key ${safeQuote(key)}`);
+    }
+    container.keys.add(key);
+  }
 
   function markArrayItem() {
     const container = containers[containers.length - 1];
@@ -582,51 +714,89 @@ function enforceJsonTextLimits(contents) {
         escaped = true;
       } else if (character === "\"") {
         inString = false;
+        if (keyStart !== -1) {
+          checkObjectKey(index);
+          keyStart = -1;
+        }
       }
       continue;
     }
 
     if (character === "\"") {
-      markArrayItem();
+      const container = containers[containers.length - 1];
+      if (container && container.type === "object" && container.expectsKey) {
+        container.expectsKey = false;
+        container.fields++;
+        if (container.fields > LIMITS.objectFields) {
+          throw new JsonStructureError(`input exceeds ${LIMITS.objectFields} field object limit`);
+        }
+        keyStart = index + 1;
+      } else {
+        markArrayItem();
+      }
       inString = true;
     } else if (character === "[" || character === "{") {
       markArrayItem();
       if (containers.length >= LIMITS.nestingDepth) {
         throw new JsonStructureError(`input exceeds ${LIMITS.nestingDepth} level nesting depth limit`);
       }
-      containers.push({
-        type: character === "[" ? "array" : "object",
-        expectsItem: character === "[",
-        items: 0,
-      });
+      containers.push(character === "["
+        ? { type: "array", expectsItem: true, items: 0 }
+        : { type: "object", expectsKey: true, fields: 0, keys: new Set() });
     } else if (character === "]" || character === "}") {
       containers.pop();
     } else if (character === ",") {
       const container = containers[containers.length - 1];
       if (container && container.type === "array") container.expectsItem = true;
+      if (container && container.type === "object") container.expectsKey = true;
     } else if (!isJsonWhitespace(contents.charCodeAt(index))) {
       markArrayItem();
     }
   }
 }
 
-function run(file) {
-  if (!file) {
-    console.error("Usage: node validate-findings.cjs <path-to-findings.json>");
+// Returns null for an argument list that is not exactly one input path plus an
+// optional --repo <dir>. --unsafe-open may appear any number of times.
+function parseArguments(argv) {
+  let file = null;
+  let repo = null;
+  let unsafeOpen = false;
+  for (let index = 0; index < argv.length; index++) {
+    const argument = argv[index];
+    if (argument === "--unsafe-open") {
+      unsafeOpen = true;
+    } else if (argument === "--repo") {
+      if (repo !== null || index + 1 >= argv.length || argv[index + 1] === "") return null;
+      repo = argv[++index];
+    } else if (argument === "" || argument.startsWith("-") || file !== null) {
+      return null;
+    } else {
+      file = argument;
+    }
+  }
+  return file === null ? null : { file, repo, unsafeOpen };
+}
+
+function run(argv) {
+  const options = parseArguments(argv);
+  if (options === null) {
+    console.error(USAGE);
     return 1;
   }
+  const { file } = options;
 
-  let schema;
-  try {
-    schema = loadSchema(path.join(__dirname, "report-schema.json"));
-  } catch (error) {
-    console.error("Failed to load report-schema.json:", error.message);
-    return 1;
+  let repoRoot = null;
+  if (options.repo !== null) {
+    repoRoot = resolveRepositoryRoot(options.repo);
+    if (repoRoot === null) {
+      console.error("Failed to read repository directory: --repo must name an existing directory");
+      return 1;
+    }
   }
 
   let contents;
   try {
-    contents = readFileWithinLimit(file, LIMITS.inputBytes);
+    contents = readFileWithinLimit(file, options.unsafeOpen);
   } catch (error) {
     const reason = error instanceof SafeInputError ? error.message : "input could not be opened or read safely";
     console.error(`Failed to read findings JSON: ${reason}`);
@@ -649,10 +819,17 @@ function run(file) {
     return 1;
   }
 
+  let schema;
+  try {
+    schema = loadSchema(path.join(__dirname, "report-schema.json"), options.unsafeOpen);
+  } catch (error) {
+    console.error("Failed to load report-schema.json:", error.message);
+    return 1;
+  }
+
   let errors;
   try {
-    // Both the report and schema were parsed from JSON, so their properties cannot be accessors or proxies.
-    errors = validateDocument(findings, schema, PARSED_JSON);
+    errors = validateDocument(findings, schema, repoRoot, { unsafeOpen: options.unsafeOpen, parsedJson: true });
   } catch {
     console.error("Failed to validate findings JSON: unexpected validation error");
     return 1;
@@ -680,4 +857,4 @@ module.exports = {
   validateDocument,
 };
 
-if (require.main === module) process.exit(run(process.argv[2]));
+if (require.main === module) process.exit(run(process.argv.slice(2)));

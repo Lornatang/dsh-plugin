@@ -382,13 +382,71 @@ test('sealed evidence remains unchanged and output documents satisfy their schem
     }
     assert.equal(typeof manifest.scan.completedAt, 'string')
     assert.equal(manifest.scan.sealedAt, undefined)
+    assert.equal(manifest.scan.review.deferredCount, 0)
     assert.equal(complete.completedAt, manifest.scan.completedAt)
     const report = await readFile(complete.reportPath, 'utf8')
     assert.match(report, /\| Completed \|/)
     assert.doesNotMatch(report, /\| Sealed \|/)
+    assert.doesNotMatch(report, /Deferred review items/)
+    const sarif = JSON.parse(await readFile(join(scanDir, 'sarif.json'), 'utf8'))
+    assert.equal(sarif.runs[0].properties.codexSecurityScanId, manifest.scan.id)
+    assert.equal(sarif.runs[0].automationDetails, undefined)
     const reread = await f.service.getScan({ scanId: scan.scanId })
     assert.equal(reread.manifest.completedAt, manifest.scan.completedAt)
   } finally { await f.cleanup() }
+})
+
+test('new manifests record deferred review counts and expose them in reports and SARIF', async () => {
+  const f = await fixture()
+  try {
+    const scan = await f.service.startScan({ targetPath: f.target }, 'standard')
+    await f.service.recordScanDraft({
+      scanId: scan.scanId, complete: true, findings: [finding],
+      reviewState: {
+        completeness: 'partial',
+        surfaces: [{ label: 'source', disposition: 'needs_follow_up', notes: 'Review remains.' }],
+        explicitExclusions: [],
+        deferred: [{ id: 'task-1', reason: 'Check background worker' }, { id: 'task-2', reason: 'Confirm deployment guard' }],
+      },
+    })
+    const completed = await f.service.completeScan({ scanId: scan.scanId })
+    const scanDir = dirname(completed.reportPath)
+    const manifest = JSON.parse(await readFile(completed.manifestPath, 'utf8'))
+    const coverage = JSON.parse(await readFile(completed.coveragePath, 'utf8'))
+    assert.equal(manifest.scan.review.deferredCount, 2)
+    assert.equal(manifest.scan.review.deferredCount, coverage.deferred.length)
+    const report = await readFile(completed.reportPath, 'utf8')
+    assert.match(report, /\| Deferred review items \| 2 \|/)
+    const sarif = JSON.parse(await readFile(join(scanDir, 'sarif.json'), 'utf8'))
+    assert.equal(sarif.runs[0].properties.codexSecurityScanId, manifest.scan.id)
+    assert.equal(sarif.runs[0].automationDetails, undefined)
+    const invocation = sarif.runs[0].invocations[0]
+    assert.equal(invocation.executionSuccessful, true)
+    assert.deepEqual(invocation.toolExecutionNotifications.map((item) => item.message.text), [
+      'Check background worker', 'Confirm deployment guard', 'Deferred review items: 2',
+    ])
+
+    const ajv = new Ajv2020({ allErrors: true, strict: false })
+    addFormats(ajv)
+    const schema = JSON.parse(await readFile(new URL('../schemas/scan-manifest.schema.json', import.meta.url)))
+    const validate = ajv.compile(schema)
+    assert.equal(validate(manifest), true, JSON.stringify(validate.errors))
+    const legacy = structuredClone(manifest)
+    delete legacy.scan.review.deferredCount
+    assert.equal(validate(legacy), true, JSON.stringify(validate.errors))
+    for (const invalid of [-1, 1.5, true]) {
+      const candidate = structuredClone(manifest)
+      candidate.scan.review.deferredCount = invalid
+      assert.equal(validate(candidate), false)
+    }
+  } finally { await f.cleanup() }
+})
+
+test('artifact candidate IDs follow ECMAScript whitespace and control-character rules', async () => {
+  const schema = JSON.parse(await readFile(new URL('../schemas/definitions/artifact-common.schema.json', import.meta.url)))
+  const validate = new Ajv2020({ allErrors: true, strict: false }).compile({ $defs: schema.$defs, $ref: '#/$defs/candidateId' })
+  for (const value of ['report.md', 'a b', '\u2028a', 'a\u2028b']) assert.equal(validate(value), true, JSON.stringify(value))
+  for (const value of ['', '..', '.', 'a/b', 'a\\b', '\u2028\u0085', '\u00a0\ufeff', 'a\u2028\u0001', 'a\u0000b']) assert.equal(validate(value), false, JSON.stringify(value))
 })
 
 test('a legacy sealedAt manifest remains readable after the field was removed', async () => {
@@ -399,6 +457,7 @@ test('a legacy sealedAt manifest remains readable after the field was removed', 
     const completed = await f.service.completeScan({ scanId: scan.scanId })
     const manifest = JSON.parse(await readFile(completed.manifestPath, 'utf8'))
     manifest.scan.sealedAt = manifest.scan.completedAt
+    delete manifest.scan.review.deferredCount
     await writeFile(completed.manifestPath, JSON.stringify(manifest))
     const result = await f.service.getScan({ scanId: scan.scanId })
     assert.equal(result.scan.status, 'completed')

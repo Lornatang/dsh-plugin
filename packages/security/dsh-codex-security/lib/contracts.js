@@ -352,6 +352,8 @@ export function renderReport(scan, findings, coverage, options) {
     const evidencedUnits = verifiedCoverage ? coverage.surfaces.filter((surface) => Array.isArray(surface.sourceEvidence) && surface.sourceEvidence.length && surface.disposition !== 'needs_follow_up').length : 'unavailable';
     push('| Unit records with verified source and a disposition | ' + evidencedUnits + ' |');
     push('| Recorded coverage completeness | ' + (coverage.completeness ?? 'unknown') + ' |');
+    if (coverage.deferred.length > 0)
+        push('| Deferred review items | ' + coverage.deferred.length + ' |');
     push();
     push('## Executive summary');
     push();
@@ -469,7 +471,7 @@ export function renderReport(scan, findings, coverage, options) {
     push();
     return lines.join('\n');
 }
-export function toSarif(scan, findings) {
+export function toSarif(scan, findings, options = {}) {
     const rules = new Map();
     for (const finding of findings) {
         if (!rules.has(finding.ruleId)) {
@@ -500,21 +502,53 @@ export function toSarif(scan, findings) {
             properties: { 'security-severity': finding.severity.score.toFixed(1), confidence: finding.confidence.level, category: finding.taxonomy.category, ...(finding.taxonomy.cwe ? { cwe: finding.taxonomy.cwe } : {}) },
         };
     });
+    const target = scan.target;
+    const run = {
+        tool: {
+            driver: {
+                name: 'codex-security',
+                semanticVersion: VERSION,
+                informationUri: 'https://github.com/Lornatang/dsh-plugin/tree/main/packages/security/dsh-codex-security',
+                rules: ruleList,
+            },
+        },
+        originalUriBaseIds: { '%SRCROOT%': { uri: pathToUri(target.rootPath) } },
+        results,
+        properties: {
+            codexSecuritySchemaVersion: '1.0',
+            codexSecurityScanId: scan.scanId,
+            ...(target.kind ? { codexSecurityTargetKind: target.kind } : {}),
+        },
+    };
+    const revision = target.kind === 'git_revision'
+        ? target.revision
+        : target.kind === 'git_diff' && (options.coverage?.mode === 'commit' || options.coverage?.mode === 'branch_diff')
+            ? target.headRevision
+            : undefined;
+    if (target.remote && typeof revision === 'string' && revision) {
+        run.versionControlProvenance = [{ repositoryUri: target.remote, revisionId: revision }];
+    }
+    const deferred = options.coverage?.deferred ?? [];
+    const messages = [];
+    for (const item of deferred)
+        if (item.reason)
+            messages.push(String(item.reason));
+    if (deferred.length > 0)
+        messages.push('Deferred review items: ' + deferred.length);
+    for (const warning of options.warnings ?? scan.warnings ?? [])
+        if (!messages.includes(warning))
+            messages.push(warning);
+    const executionSuccessful = scan.status === 'completed';
+    if ((scan.status !== undefined && !executionSuccessful) || messages.length > 0) {
+        run.invocations = [{
+                executionSuccessful,
+                ...(messages.length > 0 ? { toolExecutionNotifications: messages.map((message) => ({ level: 'warning', message: { text: message } })) } : {}),
+            }];
+    }
     return {
         $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
         version: '2.1.0',
-        runs: [{
-                tool: {
-                    driver: {
-                        name: 'codex-security',
-                        semanticVersion: VERSION,
-                        informationUri: 'https://github.com/Lornatang/dsh-plugin/tree/main/packages/security/dsh-codex-security',
-                        rules: ruleList,
-                    },
-                },
-                originalUriBaseIds: { '%SRCROOT%': { uri: pathToUri(scan.target.rootPath) } },
-                results,
-            }],
+        runs: [run],
     };
 }
 function sarifLevel(level) {

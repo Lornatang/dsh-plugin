@@ -88,7 +88,7 @@ Ask for a development task so the agent can select a relevant skill, or invoke o
 ## Further Exploration
 
 - Package release history. [CHANGELOG.md](CHANGELOG.md)
-- Upstream release and workflow guides. [Superpowers v7.0.2](https://github.com/obra/superpowers/releases/tag/v7.0.2)
+- Upstream release and workflow guides. [Superpowers v7.1.0](https://github.com/obra/superpowers/releases/tag/v7.1.0)
 - Instructions for using the optional brainstorming companion. [Visual companion guide](vendor/superpowers/skills/brainstorming/visual-companion.md)
 - Upstream revision, attribution, and licensing. [NOTICE](NOTICE) · [MIT license](vendor/superpowers/LICENSE)
 

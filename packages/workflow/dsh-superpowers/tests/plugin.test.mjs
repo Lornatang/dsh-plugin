@@ -45,8 +45,10 @@ test('publishes the complete upstream skill catalog through the native DSH regis
     assert.equal(normalize(join(skill.resourceBase.path, 'SKILL.md')), normalize(skill.path))
   }
   const review = await ctx.skills.get('subagent-driven-development')
-  assert.deepEqual(await readFile(join(review.resourceBase.path, 'references/preflight.md')),
-    await readFile(new URL('subagent-driven-development/references/preflight.md', upstream)))
+  for (const relative of ['references/preflight.md', 'references/branch-guard.md']) {
+    assert.deepEqual(await readFile(join(review.resourceBase.path, relative)),
+      await readFile(new URL(`subagent-driven-development/${relative}`, upstream)))
+  }
   await fiber.dispose()
   assert.deepEqual(await ctx.skills.list(), [])
 })
