@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.17 - 2026-12-15
+
+- Align the build dependencies with DeepSeek Harness 0.3.0-rc.2.
+
 ## 0.1.16 - 2026-12-14
 
 - Align Cordis, Schemastery, and the tool pipeline tests with DeepSeek Harness 0.3.0-rc.1.

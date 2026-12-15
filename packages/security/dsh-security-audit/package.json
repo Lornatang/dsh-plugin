@@ -1,6 +1,6 @@
 {
   "name": "@lornatang/dsh-security-audit",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "description": "Security audit skill for DeepSeek Harness.",
   "type": "module",
   "license": "MIT",
@@ -59,7 +59,7 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "~4.2.0",
-    "@deepseek-ai/dsh-skill": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-skill": "0.3.0-rc.2",
     "@types/node": "^26.6.6",
     "typescript": "^7.0.2"
   },

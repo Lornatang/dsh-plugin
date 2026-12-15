@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.14 - 2026-12-15
+
+- Align the skill registry dependency with DeepSeek Harness 0.3.0-rc.2.
+
 ## 0.1.13 - 2026-12-14
 
 - Align the skill registry dependency with DeepSeek Harness 0.3.0-rc.1.

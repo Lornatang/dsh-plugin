@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.18 - 2026-12-15
+
+- Verify the tool and session integrations with DeepSeek Harness 0.3.0-rc.2.
+
 ## 0.1.17 - 2026-12-14
 
 - Update the tool and session integrations for DeepSeek Harness 0.3.0-rc.1.

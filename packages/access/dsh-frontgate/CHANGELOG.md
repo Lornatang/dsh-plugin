@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.21 - 2026-12-15
+
+- Update the DSH and Cordis build dependencies for DeepSeek Harness 0.3.0-rc.2.
+
 ## 0.1.20 - 2026-12-14
 
 - Align Cordis and Schemastery with DSH 0.3.0-rc.1.

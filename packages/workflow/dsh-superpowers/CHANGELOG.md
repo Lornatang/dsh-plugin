@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- Support DeepSeek Harness 0.3.0-rc.2, update the DSH dependencies used for builds and tests, and remove the upstream version from the package summary.
+
 ## 0.1.2
 
 - Support DeepSeek Harness 0.3.0-rc.1 and update the Cordis and DSH dependencies used for builds and tests.

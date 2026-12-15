@@ -29,7 +29,7 @@ kind: "package-bundle"
 
 ### 安装到 profile
 
-已在 DSH 0.3.0-rc.1 上验证。需要 Node.js 22.19 或更新版本。
+已在 DSH 0.3.0-rc.2 上验证。需要 Node.js 22.19 或更新版本。
 
 ```text
 dsh plugin --profile <name> add @lornatang/dsh-codex-security

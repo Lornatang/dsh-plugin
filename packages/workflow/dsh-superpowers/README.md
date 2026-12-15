@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-superpowers` brings 15 skills from obra/superpowers v7.0.2 to DeepSeek Harness. The skills cover brainstorming, planning, test-driven development, debugging, code review, and verification. The bundle registers the skills and their original resources and adds Superpowers guidance to the controller session's system prompt.
+`dsh-superpowers` brings 15 engineering skills from obra/superpowers to DeepSeek Harness. The skills cover brainstorming, planning, test-driven development, debugging, code review, and verification. The bundle registers the skills and their original resources and adds Superpowers guidance to the controller session's system prompt.
 
 ## Table of Contents
 

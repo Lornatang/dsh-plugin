@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.23 - 2026-12-15
+
+- Align the build dependencies with DeepSeek Harness 0.3.0-rc.2 and verify compatibility with that release.
+
 ## 0.1.22 - 2026-12-14
 
 - Align the build dependencies with DeepSeek Harness 0.3.0-rc.1 and verify Cloud MCP and self-hosted REST on that release.

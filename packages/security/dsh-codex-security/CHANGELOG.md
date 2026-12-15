@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.21] - 2026-12-15
+
+- Verify compatibility with DSH 0.3.0-rc.2 and update the DSH build dependencies.
+
 ## [0.1.20] - 2026-12-14
 
 - Verify compatibility with DSH 0.3.0-rc.1 and use its scoped native tool registry for review workers.

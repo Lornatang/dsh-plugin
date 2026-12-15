@@ -29,7 +29,7 @@ The layer gives an agent a durable place to record a security review and gives t
 
 ### Install into a profile
 
-Verified with DSH 0.3.0-rc.1. Requires Node.js 22.19 or newer.
+Verified with DSH 0.3.0-rc.2. Requires Node.js 22.19 or newer.
 
 ```text
 dsh plugin --profile <name> add @lornatang/dsh-codex-security

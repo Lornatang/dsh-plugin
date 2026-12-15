@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概要
 
-`dsh-superpowers` 将 obra/superpowers v7.0.2 的 15 个技能接入 DeepSeek Harness，涵盖头脑风暴、计划编写、测试驱动开发、调试、代码审查和验证。插件注册技能及其原始资源，并将 Superpowers 引导加入主会话的系统提示。
+`dsh-superpowers` 将 obra/superpowers 的 15 个工程技能接入 DeepSeek Harness，涵盖头脑风暴、计划编写、测试驱动开发、调试、代码审查和验证。插件注册技能及其原始资源，并将 Superpowers 引导加入主会话的系统提示。
 
 ## 目录
 
