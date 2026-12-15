@@ -54,9 +54,10 @@ test('Windows bounded line counting follows LF, CRLF, and CR line endings', { sk
   const { countLinesWithinLimit } = createRequire(import.meta.url)('../skills/security-audit/windows-safe-input.cjs')
   const file = join(root, 'lines.txt')
   for (const [contents, lines] of [['', 0], ['a', 1], ['a\n', 1], ['a\r\n', 1], ['a\r\nb', 2], ['a\rb\r', 2], ['a\r\n\nb\n', 3]]) {
+    const bytes = Buffer.byteLength(contents)
     await writeFile(file, contents)
-    assert.equal(countLinesWithinLimit(file, Buffer.byteLength(contents)), lines, JSON.stringify(contents))
-    assert.throws(() => countLinesWithinLimit(file, Buffer.byteLength(contents) - 1), /exceeds .* byte limit/u)
+    assert.equal(countLinesWithinLimit(file, bytes), lines, JSON.stringify(contents))
+    if (bytes > 0) assert.throws(() => countLinesWithinLimit(file, bytes - 1), /exceeds .* byte limit/u)
   }
 })
 

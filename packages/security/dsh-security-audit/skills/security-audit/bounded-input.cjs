@@ -124,14 +124,14 @@ function openSafe(file, label, unsafeOpen) {
   return openWithIdentityCheck(file, label, unsafeOpen, false);
 }
 
-function windowsReader(file, label, unsafeOpen) {
+function windowsInput(file, label, unsafeOpen) {
   if (unsafeOpen) {
     let stat = null;
     try { stat = fs.lstatSync(file); } catch { /* let the native reader report the refusal */ }
     if (stat && stat.isSymbolicLink()) file = followLink(file, label);
   }
   try {
-    return require("./windows-safe-input.cjs");
+    return { reader: require("./windows-safe-input.cjs"), file };
   } catch (error) {
     if (error && error.code === "DSH_SAFE_INPUT") throw new SafeInputError(error.message);
     throw error;
@@ -141,9 +141,9 @@ function windowsReader(file, label, unsafeOpen) {
 function readFileWithinLimit(file, limit, options) {
   const { unsafeOpen, label } = normalizeOptions(options);
   if (process.platform === "win32") {
-    const native = windowsReader(file, label, unsafeOpen);
+    const native = windowsInput(file, label, unsafeOpen);
     try {
-      return native.readFileWithinLimit(file, limit, label);
+      return native.reader.readFileWithinLimit(native.file, limit, label);
     } catch (error) {
       if (error && error.code === "DSH_SAFE_INPUT") throw new SafeInputError(error.message);
       throw error;
@@ -183,9 +183,9 @@ function readFileWithinLimit(file, limit, options) {
 function countLinesWithinLimit(file, limit, options) {
   const { unsafeOpen, label } = normalizeOptions(options);
   if (process.platform === "win32") {
-    const native = windowsReader(file, label, unsafeOpen);
+    const native = windowsInput(file, label, unsafeOpen);
     try {
-      return native.countLinesWithinLimit(file, limit, label);
+      return native.reader.countLinesWithinLimit(native.file, limit, label);
     } catch (error) {
       if (error && error.code === "DSH_SAFE_INPUT") throw new SafeInputError(error.message);
       throw error;

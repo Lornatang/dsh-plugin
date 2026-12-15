@@ -3,6 +3,7 @@
 ## 0.1.16 - 2026-12-15
 
 - Fix the Windows native input helpers to return decoded file content and line counts, restoring validators on Windows.
+- Pass the resolved target path to the Windows reader when `--unsafe-open` explicitly follows a symlink.
 
 ## 0.1.15 - 2026-12-15
 
