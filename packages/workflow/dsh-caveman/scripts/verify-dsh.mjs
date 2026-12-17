@@ -35,6 +35,7 @@ async function stopServer() {
 try {
   const version = (await dsh(['--version'])).stdout.trim()
   assert.ok(version, 'DSH did not report a version')
+  if (env.DSH_TEST_VERSION) assert.equal(version, env.DSH_TEST_VERSION)
   await dsh(['--profile', 'caveman-test', '--from-default-profile', 'web', '--dump-config'])
   const result = JSON.parse((await npm(['pack', '--ignore-scripts', '--json', '--pack-destination', temp])).stdout)
   const packed = Array.isArray(result) ? result[0] : Object.values(result)[0]
@@ -68,6 +69,7 @@ try {
   assert.ok(launch, 'DSH did not start the installed profile')
   const response = await fetch(new URL(launch).origin, { redirect: 'manual', signal: AbortSignal.timeout(10000) })
   assert.ok(response.status < 500, `DSH returned HTTP ${response.status}`)
+  assert.ok(!/dsh: warning: \d+ entr(?:y|ies) did not activate/i.test(output), 'a DSH plugin did not activate')
   await stopServer()
   await dsh(['plugin', '--profile', 'caveman-test', 'remove', '@lornatang/dsh-caveman'])
   const removed = (await dsh(['--profile', 'caveman-test', '--dump-config'])).stdout

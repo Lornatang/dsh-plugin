@@ -8,11 +8,11 @@ const git = args => execFileSync('git', args, { encoding: 'utf8' })
 const packages = git(['ls-files', '-z', '--', 'packages/*/*/package.json']).split('\0')
   .filter(file => /^packages\/[^/]+\/[^/]+\/package\.json$/u.test(file)).map(dirname)
 const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
-const fullAudit = ['schedule', 'workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME)
+const primaryOnly = ['schedule', 'workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME)
 const base = event.pull_request?.base.sha ?? event.before
 
 function affected() {
-  if (fullAudit || !/^(?!0+$)[a-f0-9]{40}$/u.test(base ?? '')) return packages
+  if (primaryOnly || !/^(?!0+$)[a-f0-9]{40}$/u.test(base ?? '')) return packages
   try { git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`]) } catch {
     try { git(['fetch', '--no-tags', '--depth=1', 'origin', base]) } catch { return packages }
   }
@@ -31,11 +31,9 @@ const additional = {
 }
 const include = affected().flatMap(pkg => {
   const name = basename(pkg)
-  const integration = name === 'dsh-caveman' ? name :
-    pkg.startsWith('packages/integrations/') || ['dsh-frontgate', 'dsh-security-audit'].includes(name) ? 'dsh' : ''
-  const primary = { package: pkg, node: '24', os: linux }
-  if (fullAudit) return [integration === 'dsh' ? { ...primary, integration } : { ...primary, auditOnly: true }]
+  const primary = { package: pkg, node: '24', os: linux, integration: 'dsh' }
+  if (primaryOnly) return [primary]
   const extra = [[minimum, linux], ...(additional[name] ?? [])]
-  return [{ ...primary, integration }, ...extra.map(([node, os]) => ({ package: pkg, node, os }))]
+  return [{ ...primary, cavemanNative: name === 'dsh-caveman' }, ...extra.map(([node, os]) => ({ package: pkg, node, os }))]
 })
 appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify({ include })}\n`)

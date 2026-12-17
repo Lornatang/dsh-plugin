@@ -36,7 +36,7 @@ jobs:
   test:
     needs: scope
     if: needs.scope.outputs.matrix != '{"include":[]}'
-    name: ${{ matrix.package }} / ${{ matrix.os }} / ${{ matrix.auditOnly && 'Audit' || 'Node' }} ${{ matrix.node }}
+    name: ${{ matrix.package }} / ${{ matrix.os }} / Node ${{ matrix.node }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -52,16 +52,16 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node }}
-          check-latest: ${{ matrix.integration != '' }}
-          cache: ${{ !matrix.auditOnly && 'npm' || '' }}
+          check-latest: ${{ matrix.integration == 'dsh' }}
+          cache: npm
           cache-dependency-path: ${{ matrix.package }}/package-lock.json
-      - if: '!matrix.auditOnly'
-        run: >-
+      - run: >-
           npm ci --no-audit --no-fund ${{ endsWith(matrix.package, '/dsh-security-audit') && '--ignore-scripts' || '' }}
           && npm test && git diff --exit-code -- lib
-      - if: '!matrix.auditOnly && endsWith(matrix.package, ''/dsh-frontgate'')'
+      - if: endsWith(matrix.package, '/dsh-frontgate')
         run: npm run pack:verify
-      - if: matrix.integration == 'dsh'
+      - name: Test against DSH next
+        if: matrix.integration == 'dsh'
         env:
           DSH_TEST_VERSION: ${{ needs.scope.outputs.dsh-version }}
           DSH_TEST_INSTALL_DIR: ${{ runner.temp }}/dsh
@@ -79,12 +79,13 @@ jobs:
           else
             DSH_TEST_LANGUAGE=zh-CN npm run test:dsh
           fi
-      - if: matrix.integration == 'dsh-caveman'
+      - if: matrix.cavemanNative
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: packages/workflow/dsh-caveman/vendor/caveman/go.mod
           cache-dependency-path: packages/workflow/dsh-caveman/vendor/caveman/go.sum
-      - if: matrix.integration == 'dsh-caveman'
+      - name: Test Caveman native integrations
+        if: matrix.cavemanNative
         run: |
           (
             cd vendor/caveman

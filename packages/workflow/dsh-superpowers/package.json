@@ -40,6 +40,7 @@
     "build": "npm run clean && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test tests/*.test.mjs",
+    "test:dsh": "node ../../../.github/verify-dsh-bundle.mjs",
     "prepack": "npm test"
   },
   "dsh": {
