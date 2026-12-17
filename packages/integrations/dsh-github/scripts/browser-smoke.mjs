@@ -45,39 +45,35 @@ export async function verifyBrowser(launchUrl, temp) {
       await send('Network.setUserAgentOverride', { userAgent: version.userAgent, acceptLanguage: process.env.DSH_TEST_LANGUAGE })
     }
     await send('Page.navigate', { url: launchUrl })
-    let opened = false
-    for (let i = 0; i < 300; i++) {
-      const action = await evaluate(`(() => {
-        const onboarding = (${dismissKnownOnboarding.toString()})();
-        if (onboarding !== 'none') return { kind: onboarding };
-        const visible = (node) => { const r = node.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight; };
-        const settings = [...document.querySelectorAll('button,[role=button],a,[role=menuitem]')].find((node) => { const label = (node.getAttribute('aria-label') || node.textContent || '').trim(); return visible(node) && (label.startsWith('设置') || label.startsWith('Settings') || label.includes('打开设置')); });
-        if (settings) { settings.click(); return { kind: 'opened' }; }
-        const account = [...document.querySelectorAll('button')].find((node) => /账号菜单|账户菜单|Account menu/i.test(node.getAttribute('aria-label') || ''));
-        if (!account || !visible(account)) { const toggle = [...document.querySelectorAll('button')].find((node) => /打开侧边栏|Open sidebar/i.test(node.getAttribute('aria-label') || '') && visible(node)); if (toggle) toggle.click(); return { kind: 'waiting' }; }
-        if (account.getAttribute('aria-expanded') === 'true') return { kind: 'waiting' };
-        const r = account.getBoundingClientRect(); return { kind: 'account', x: r.x + r.width / 2, y: r.y + r.height / 2 };
-      })()`)
-      if (action.kind === 'opened') { opened = true; break }
-      if (action.kind === 'account') {
-        await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, x: action.x, y: action.y })
-        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, x: action.x, y: action.y })
+    const openGithubSettings = async () => {
+      for (let i = 0; i < 300; i++) {
+        const action = await evaluate(`(() => {
+          const onboarding = (${dismissKnownOnboarding.toString()})();
+          if (onboarding !== 'none') return { kind: onboarding };
+          if (document.querySelector('[data-dsh-github-settings]')) return { kind: 'ready' };
+          const visible = (node) => { const r = node.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight; };
+          const github = [...document.querySelectorAll('button,[role=button],a,li')].find((node) => visible(node) && (node.textContent || '').trim() === 'GitHub');
+          if (github) { github.click(); return { kind: 'selected' }; }
+          const settings = [...document.querySelectorAll('button,[role=button],a,[role=menuitem]')].find((node) => { const label = (node.getAttribute('aria-label') || node.textContent || '').trim(); return visible(node) && (label.startsWith('设置') || label.startsWith('Settings') || label.includes('打开设置')); });
+          if (settings) { settings.click(); return { kind: 'opened' }; }
+          const account = [...document.querySelectorAll('button')].find((node) => /账号菜单|账户菜单|Account menu/i.test(node.getAttribute('aria-label') || ''));
+          if (!account || !visible(account)) { const toggle = [...document.querySelectorAll('button')].find((node) => /打开侧边栏|Open sidebar/i.test(node.getAttribute('aria-label') || '') && visible(node)); if (toggle) toggle.click(); return { kind: 'waiting' }; }
+          if (account.getAttribute('aria-expanded') === 'true') return { kind: 'waiting' };
+          const r = account.getBoundingClientRect(); return { kind: 'account', x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        })()`)
+        if (action.kind === 'ready') return
+        if (action.kind === 'account') {
+          await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, x: action.x, y: action.y })
+          await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, x: action.x, y: action.y })
+        }
+        await delay(action.kind === 'account' ? 300 : 100)
       }
-      await delay(action.kind === 'account' ? 300 : 100)
-    }
-    if (!opened) {
       const detail = await evaluate(`(() => ({ buttons: [...document.querySelectorAll('button,[role=button],a,[role=menuitem]')].map(n => ({ text:(n.textContent || '').trim().slice(0,50), aria:n.getAttribute('aria-label'), title:n.getAttribute('title'), expanded:n.getAttribute('aria-expanded') })).filter(v => v.text || v.aria || v.title).slice(-60), dialogs: [...document.querySelectorAll('[role=dialog]')].map(n => ({ text:n.innerText.slice(0,300), hidden:n.getAttribute('aria-hidden') })) }))()`)
-      throw new Error(`DSH settings did not open: ${JSON.stringify(detail)}`)
+      throw new Error(`GitHub settings did not open: ${JSON.stringify(detail)}`)
     }
-    let selected = false
-    for (let i = 0; i < 100; i++) {
-      selected = await evaluate(`(() => { const hit = [...document.querySelectorAll('button,[role=button],a,li')].find((node) => (node.textContent || '').trim() === 'GitHub'); if (!hit) return false; hit.click(); return true; })()`)
-      if (selected) break
-      await delay(100)
-    }
-    assert.ok(selected, 'GitHub settings entry did not render')
     let ready = false
     for (let i = 0; i < 100; i++) {
+      await openGithubSettings()
       ready = await evaluate(`(document.querySelector('[data-dsh-github-settings] [role=status]')?.textContent || '').includes('Connected') && !!document.querySelector('[data-dsh-github-settings] #dsg-token')`)
       if (ready) break
       await delay(100)
@@ -111,7 +107,9 @@ export async function verifyBrowser(launchUrl, temp) {
     })()`)
     let enabled = false
     for (let i = 0; i < 50; i++) {
-      enabled = await evaluate(`(() => { const root = document.querySelector('[data-dsh-github-settings]'); const button = [...root.querySelectorAll('button')].find((node) => node.textContent.trim() === 'Connect with GitHub'); return !!button && !button.disabled && root.innerText.includes('additional permissions: workflow'); })()`)
+      // DSH can show its preview notice after the settings panel has opened.
+      await openGithubSettings()
+      enabled = await evaluate(`(() => { const root = document.querySelector('[data-dsh-github-settings]'); if (!root) return false; const button = [...root.querySelectorAll('button')].find((node) => node.textContent.trim() === 'Connect with GitHub'); return !!button && !button.disabled && root.innerText.includes('additional permissions: workflow'); })()`)
       if (enabled) break
       await delay(100)
     }

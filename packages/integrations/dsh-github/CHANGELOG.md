@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.18 - 2026-12-17
+
+- Handle DeepSeek Harness onboarding notices during the GitHub browser authorization test.
+
 ## 0.1.17 - 2026-12-15
 
 - Align the build dependencies with DeepSeek Harness 0.3.0-rc.2.

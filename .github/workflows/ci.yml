@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
+      dsh-version: ${{ steps.dsh.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -23,6 +24,14 @@ jobs:
           fetch-depth: 2
       - id: select
         run: node .github/ci-matrix.mjs
+      - id: dsh
+        name: Resolve DSH next version
+        if: contains(fromJSON(steps.select.outputs.matrix).include.*.integration, 'dsh')
+        run: |
+          version=$(npm view @deepseek-ai/dsh@next version)
+          test -n "$version"
+          echo "Testing DSH $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   test:
     needs: scope
@@ -54,6 +63,7 @@ jobs:
         run: npm run pack:verify
       - if: matrix.integration == 'dsh'
         env:
+          DSH_TEST_VERSION: ${{ needs.scope.outputs.dsh-version }}
           DSH_TEST_INSTALL_DIR: ${{ runner.temp }}/dsh
           DSH_TEST_BINARY: ${{ runner.temp }}/dsh/node_modules/.bin/dsh
           DSH_TEST_EXECUTABLE: ${{ runner.temp }}/dsh/node_modules/.bin/dsh
@@ -61,7 +71,7 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/pnpm" --no-audit --no-fund pnpm@12.16.1
           export PATH="$RUNNER_TEMP/pnpm/node_modules/.bin:$PATH"
-          npm install --prefix "$DSH_TEST_INSTALL_DIR" --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.3.0-rc.2
+          npm install --prefix "$DSH_TEST_INSTALL_DIR" --ignore-scripts --no-audit --no-fund "@deepseek-ai/dsh@$DSH_TEST_VERSION"
           if [[ "$PWD" == */dsh-atlassian ]]; then
             npm run test:dsh
             DSH_TEST_MODE=server DSH_TEST_UPGRADE_FROM=legacy-fixture DSH_TEST_LANGUAGE=en-US npm run test:dsh

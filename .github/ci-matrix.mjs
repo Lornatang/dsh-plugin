@@ -8,11 +8,11 @@ const git = args => execFileSync('git', args, { encoding: 'utf8' })
 const packages = git(['ls-files', '-z', '--', 'packages/*/*/package.json']).split('\0')
   .filter(file => /^packages\/[^/]+\/[^/]+\/package\.json$/u.test(file)).map(dirname)
 const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
-const auditOnly = ['schedule', 'workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME)
+const fullAudit = ['schedule', 'workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME)
 const base = event.pull_request?.base.sha ?? event.before
 
 function affected() {
-  if (auditOnly || !/^(?!0+$)[a-f0-9]{40}$/u.test(base ?? '')) return packages
+  if (fullAudit || !/^(?!0+$)[a-f0-9]{40}$/u.test(base ?? '')) return packages
   try { git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`]) } catch {
     try { git(['fetch', '--no-tags', '--depth=1', 'origin', base]) } catch { return packages }
   }
@@ -31,10 +31,10 @@ const additional = {
 }
 const include = affected().flatMap(pkg => {
   const name = basename(pkg)
-  const primary = { package: pkg, node: '24', os: linux, auditOnly }
-  if (auditOnly) return [primary]
   const integration = name === 'dsh-caveman' ? name :
     pkg.startsWith('packages/integrations/') || ['dsh-frontgate', 'dsh-security-audit'].includes(name) ? 'dsh' : ''
+  const primary = { package: pkg, node: '24', os: linux }
+  if (fullAudit) return [integration === 'dsh' ? { ...primary, integration } : { ...primary, auditOnly: true }]
   const extra = [[minimum, linux], ...(additional[name] ?? [])]
   return [{ ...primary, integration }, ...extra.map(([node, os]) => ({ package: pkg, node, os }))]
 })
