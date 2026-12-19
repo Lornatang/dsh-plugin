@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync, type Dirent } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { SkillRegistration } from '@deepseek-ai/dsh-skill'
@@ -21,14 +21,14 @@ export const version = VERSION
 export { SecurityService }
 export type { ConfigType }
 
-interface SkillFrontmatter { name?: string; description?: string; whenToUse?: string }
+interface SkillFrontmatter { name?: string; description?: string; whenToUse?: string; disableModelInvocation?: boolean }
 
 function parseFrontmatter(text: string): { frontmatter: SkillFrontmatter; body: string } {
   if (!text.startsWith('---')) return { frontmatter: {}, body: text }
   const end = text.indexOf('\n---', 3)
   if (end < 0) return { frontmatter: {}, body: text }
   const raw = text.slice(3, end).trim()
-  const body = text.slice(text.indexOf('\n', end + 1) + 1)
+  const body = text.slice(end + 4).replace(/^\r?\n/, '')
   const frontmatter: SkillFrontmatter = {}
   let currentKey: string | undefined
   for (const line of raw.split(/\r?\n/)) {
@@ -38,6 +38,7 @@ function parseFrontmatter(text: string): { frontmatter: SkillFrontmatter; body: 
       const value = (match[2] ?? '').trim().replace(/^['"]|['"]$/g, '')
       if (value.length > 0) {
         if (currentKey === 'name') frontmatter.name = value
+        else if (currentKey === 'disable-model-invocation') frontmatter.disableModelInvocation = value === 'true'
         else if (currentKey === 'description') frontmatter.description = value
         else if (currentKey === 'whenToUse' || currentKey === 'when_to_use' || currentKey === 'when-to-use') frontmatter.whenToUse = value
       }
@@ -51,18 +52,16 @@ function parseFrontmatter(text: string): { frontmatter: SkillFrontmatter; body: 
 export function loadBundledSkills(packageRoot: string): SkillRegistration[] {
   const root = join(packageRoot, 'skills')
   const skills: SkillRegistration[] = []
-  let entries: string[] = []
-  try { entries = readdirSync(root) } catch { return skills }
+  let entries: Dirent[]
+  try { entries = readdirSync(root, { withFileTypes: true }) } catch { return skills }
   for (const entry of entries) {
-    const directory = join(root, entry)
-    let isDirectory = false
-    try { isDirectory = statSync(directory).isDirectory() } catch { continue }
-    if (!isDirectory) continue
+    if (!entry.isDirectory()) continue
+    const directory = join(root, entry.name)
     const file = join(directory, 'SKILL.md')
     let text = ''
     try { text = readFileSync(file, 'utf8') } catch { continue }
     const { frontmatter, body } = parseFrontmatter(text)
-    const skillName = frontmatter.name ?? entry
+    const skillName = frontmatter.name ?? entry.name
     if (!/^[a-z0-9][a-z0-9-]*$/.test(skillName)) continue
     const description = frontmatter.description
     if (!description) continue
@@ -74,7 +73,7 @@ export function loadBundledSkills(packageRoot: string): SkillRegistration[] {
       content: body,
       path: file,
       resourceBase: { kind: 'directory', path: directory },
-      invocation: { modelInvocable: true, userInvocable: true },
+      invocation: { modelInvocable: !frontmatter.disableModelInvocation, userInvocable: true },
       metadata: { plugin: PACKAGE_NAME },
     })
   }

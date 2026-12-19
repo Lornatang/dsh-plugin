@@ -67,7 +67,13 @@ const USAGE = [
   "                 other than Windows that cannot open files without following",
   "                 links (no O_NOFOLLOW). Both use a weaker check; use at your own",
   "                 risk. SECURITY_AUDIT_UNSAFE_OPEN=1 has the same effect.",
+  "It checks the findings.json of a six-phase audit: a top-level array. The",
+  "findings.json of a unit review is an object, and this validator does not check it.",
 ].join("\n");
+// The findings.json of a unit review (unit-review/merge-units.cjs): an object with `summary.units` and `findings`.
+const UNIT_REVIEW_FINDINGS = "$: this is a unit-review findings.json (an object); the validators check the files of a six-phase audit (findings.json is a top-level array)";
+const isUnitReviewFindings = (value) => value !== null && typeof value === "object" && !Array.isArray(value)
+  && Array.isArray(value.findings) && value.summary !== null && typeof value.summary === "object" && value.summary.units !== undefined;
 class JsonStructureError extends Error {}
 const {
   PATH_FORBIDDEN_CHARACTER,
@@ -566,6 +572,7 @@ function validateDocument(findings, schema, repoRoot = null, options = {}) {
   if (schemaErrors.length > 0) return schemaErrors;
   const limitErrors = collectDataLimitErrors(findings, "$");
   if (limitErrors.length > 0) return limitErrors;
+  if (isUnitReviewFindings(findings)) return [UNIT_REVIEW_FINDINGS];
   const errors = collectUnchecked(findings, schema, "$", options.parsedJson === true);
   if (errors.length < LIMITS.validationErrors) {
     errors.push(...collectFindingSemanticErrors(findings));

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.19 - 2026-12-20
+
+- Refresh DSH build dependencies to 0.3.0-rc.4 and update the MCP client lockfile. Keep SDK 1.2.0 because SDK 2.0.0 omits the middleware entry point used for recoverable compression.
+
 ## 0.1.18 - 2026-12-15
 
 - Verify the tool and session integrations with DeepSeek Harness 0.3.0-rc.2.

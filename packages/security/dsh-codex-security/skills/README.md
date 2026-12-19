@@ -1,11 +1,13 @@
 # Codex Security Skills
 
-This directory contains the 20 agent skills that ship with the Codex Security plugin for DeepSeek Harness. The plugin discovers every `skills/<name>/SKILL.md` when it starts and registers the skill automatically: there is nothing to install, enable, clone, or import, and the local workflows run within DSH. Cloud workflows require an authenticated official integration. A skill is loaded when the user selects it in the harness or when the request clearly matches its description; its instructions then guide the agent through the plugin's scan tools.
+DSH registers the 22 bundled skills at startup. Users can invoke every skill. The model can select any skill except `optimize-container`. Cloud operations require an authenticated official integration.
 
 ## The skills
 
 | Skill | Use it when | Main tools |
 | --- | --- | --- |
+| `encryption-pqc-audit` | Inventory encryption dependencies and plan an interoperable migration. | Read-only project records and optional scan artifacts |
+| `optimize-container` | Explicitly request an experimental image migration or demo. | External Codex Security CLI and a disposable Docker environment |
 | `check-skills` | Review a skill or bundle before enabling it. | Read-only file tools |
 | `threat-model-visualize` | Inspect a saved threat model and its integrity metadata. | `codex_security_get_threat_model` |
 | `cloud-findings` | Read existing findings from a connected official Cloud account. | Official connector read tools |

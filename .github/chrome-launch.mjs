@@ -1,9 +1,20 @@
+import { existsSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const LOG_LIMIT = 8192
+
+export function launchTestBrowser(temp) {
+  const executable = process.env.CHROME_PATH || [
+    '/usr/bin/google-chrome', '/usr/bin/chromium',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ].find(path => existsSync(path))
+  if (executable) return launchChrome(executable, temp)
+  if (process.env.CI) throw new Error('Chrome is required in CI; set CHROME_PATH')
+  console.log('Chrome unavailable; browser smoke check skipped.')
+}
 
 function safeStartupLog(text) {
   const lines = text.split(/\r?\n/)

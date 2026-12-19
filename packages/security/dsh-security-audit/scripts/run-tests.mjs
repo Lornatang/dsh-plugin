@@ -1,5 +1,12 @@
 import { spawnSync } from 'node:child_process'
-import { constants } from 'node:fs'
+import { constants, existsSync } from 'node:fs'
+import { delimiter, dirname } from 'node:path'
+
+// Git for Windows usually adds only its cmd directory to PATH.
+if (process.platform === 'win32') {
+  const shell = spawnSync('git', ['var', 'GIT_SHELL_PATH'], { encoding: 'utf8' }).stdout?.trim()
+  if (shell && existsSync(shell)) process.env.PATH += delimiter + dirname(shell)
+}
 
 const safeOpen = Number.isInteger(constants.O_NOFOLLOW) && constants.O_NOFOLLOW !== 0 &&
   Number.isInteger(constants.O_NONBLOCK) && constants.O_NONBLOCK !== 0

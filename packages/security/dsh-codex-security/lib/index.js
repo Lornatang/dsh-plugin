@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PLUGIN_NAME, PACKAGE_NAME, VERSION } from './constants.js';
@@ -21,7 +21,7 @@ function parseFrontmatter(text) {
     if (end < 0)
         return { frontmatter: {}, body: text };
     const raw = text.slice(3, end).trim();
-    const body = text.slice(text.indexOf('\n', end + 1) + 1);
+    const body = text.slice(end + 4).replace(/^\r?\n/, '');
     const frontmatter = {};
     let currentKey;
     for (const line of raw.split(/\r?\n/)) {
@@ -32,6 +32,8 @@ function parseFrontmatter(text) {
             if (value.length > 0) {
                 if (currentKey === 'name')
                     frontmatter.name = value;
+                else if (currentKey === 'disable-model-invocation')
+                    frontmatter.disableModelInvocation = value === 'true';
                 else if (currentKey === 'description')
                     frontmatter.description = value;
                 else if (currentKey === 'whenToUse' || currentKey === 'when_to_use' || currentKey === 'when-to-use')
@@ -47,24 +49,17 @@ function parseFrontmatter(text) {
 export function loadBundledSkills(packageRoot) {
     const root = join(packageRoot, 'skills');
     const skills = [];
-    let entries = [];
+    let entries;
     try {
-        entries = readdirSync(root);
+        entries = readdirSync(root, { withFileTypes: true });
     }
     catch {
         return skills;
     }
     for (const entry of entries) {
-        const directory = join(root, entry);
-        let isDirectory = false;
-        try {
-            isDirectory = statSync(directory).isDirectory();
-        }
-        catch {
+        if (!entry.isDirectory())
             continue;
-        }
-        if (!isDirectory)
-            continue;
+        const directory = join(root, entry.name);
         const file = join(directory, 'SKILL.md');
         let text = '';
         try {
@@ -74,7 +69,7 @@ export function loadBundledSkills(packageRoot) {
             continue;
         }
         const { frontmatter, body } = parseFrontmatter(text);
-        const skillName = frontmatter.name ?? entry;
+        const skillName = frontmatter.name ?? entry.name;
         if (!/^[a-z0-9][a-z0-9-]*$/.test(skillName))
             continue;
         const description = frontmatter.description;
@@ -88,7 +83,7 @@ export function loadBundledSkills(packageRoot) {
             content: body,
             path: file,
             resourceBase: { kind: 'directory', path: directory },
-            invocation: { modelInvocable: true, userInvocable: true },
+            invocation: { modelInvocable: !frontmatter.disableModelInvocation, userInvocable: true },
             metadata: { plugin: PACKAGE_NAME },
         });
     }

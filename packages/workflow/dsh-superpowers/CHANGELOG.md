@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5 - 2026-12-20
+
+- Update DSH build dependencies to 0.3.0-rc.4 and verify the installed skill provider and startup prompt. The bundled Superpowers release remains at 7.1.0.
+
 ## 0.1.4
 
 - Sync bundled Superpowers skills and upstream manifest with Superpowers v7.1.0.

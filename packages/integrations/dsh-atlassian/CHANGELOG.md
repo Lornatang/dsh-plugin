@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.24 - 2026-12-20
+
+- Report the installed package version in the MCP handshake instead of a stale 0.1.15 identifier.
+- Update the MCP SDK to 1.32.3 and test Cloud, self-hosted services and legacy settings migration on DSH 0.3.0-rc.4.
+
 ## 0.1.23 - 2026-12-15
 
 - Align the build dependencies with DeepSeek Harness 0.3.0-rc.2 and verify compatibility with that release.

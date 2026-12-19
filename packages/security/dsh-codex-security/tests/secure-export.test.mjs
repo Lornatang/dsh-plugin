@@ -447,8 +447,9 @@ test('on Windows directory traversal does not require listing ancestors', { skip
 test('without the optional native package, loading works and export fails before creating paths', async () => {
   const root = await makeTemp(join(tmpdir(), 'dcs-export-no-native-'))
   try {
-    await copyFile(new URL('../lib/secure-export.js', import.meta.url), join(root, 'secure-export.js'))
-    await copyFile(new URL('../lib/util.js', import.meta.url), join(root, 'util.js'))
+    for (const file of ['secure-export.js', 'native-fs.js', 'util.js']) {
+      await copyFile(new URL('../lib/' + file, import.meta.url), join(root, file))
+    }
     await writeFile(join(root, 'package.json'), '{"type":"module"}')
     const script = `import { writeSecureExport } from './secure-export.js';
       try { await writeSecureExport({ requestedOutput: ${JSON.stringify(join(root, 'missing', 'result.json'))}, requested: true, scanId: 'cs_test', extension: 'json', content: 'x', validate: async () => {} }); }

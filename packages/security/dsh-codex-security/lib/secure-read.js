@@ -1,20 +1,8 @@
 import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { isAbsolute, parse, relative, resolve, sep, toNamespacedPath } from 'node:path';
 import { setImmediate as yieldEventLoop } from 'node:timers/promises';
-const require = createRequire(import.meta.url);
-function nativeApi() {
-    try {
-        const value = require(`@koromix/koffi-${process.platform}-${process.arch}`);
-        if (value.version !== '3.3.8' || typeof value.load !== 'function')
-            throw new Error('incompatible native module');
-        return value;
-    }
-    catch (error) {
-        throw new Error('codex-security: secure worker reads require native filesystem support', { cause: error });
-    }
-}
+import { getKoffi, invalidHandle, openAt, windowsFunctions } from './native-fs.js';
 /** Require an exact portable relative path; never normalize away traversal. */
 export function workerSourcePath(value) {
     if (typeof value !== 'string' || !value || isAbsolute(value) || value.includes('\\') || value.includes('\0'))
@@ -44,10 +32,9 @@ function validateContent(data, expectedHash) {
     return data;
 }
 function openPosix(root, source, rootIdentity) {
-    const api = nativeApi();
+    const api = getKoffi();
     if (!constants.O_DIRECTORY || !constants.O_NOFOLLOW)
         throw new Error('codex-security: secure worker reads are unavailable');
-    const rawOpenat = api.load(null).func('int openat(int, const char *, int, ...)');
     const flags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
     const paths = [];
     const fds = [];
@@ -64,9 +51,9 @@ function openPosix(root, source, rootIdentity) {
         const volumeInfo = fstatSync(fd, { bigint: true });
         paths.push({ path: volume, fd, identity: { dev: volumeInfo.dev, ino: volumeInfo.ino } });
         let current = volume;
-        for (const component of relative(volume, root).split(sep).filter(Boolean)) {
+        const pinDirectory = (component) => {
             current = resolve(current, component);
-            fd = rawOpenat(fd, component, flags, 'unsigned int', 0);
+            fd = openAt(fd, component, flags);
             if (fd < 0)
                 throw new Error('codex-security: secure worker directory open failed (errno ' + api.errno() + ')');
             fds.push(fd);
@@ -74,21 +61,14 @@ function openPosix(root, source, rootIdentity) {
             if (!info.isDirectory())
                 throw new Error('codex-security: worker source parent is not a directory');
             paths.push({ path: current, fd, identity: { dev: info.dev, ino: info.ino } });
-        }
+        };
+        for (const component of relative(volume, root).split(sep).filter(Boolean))
+            pinDirectory(component);
         assertIdentity(paths[paths.length - 1].identity, rootIdentity);
         const parts = source.split('/');
-        for (const component of parts.slice(0, -1)) {
-            current = resolve(current, component);
-            fd = rawOpenat(fd, component, flags, 'unsigned int', 0);
-            if (fd < 0)
-                throw new Error('codex-security: secure worker directory open failed (errno ' + api.errno() + ')');
-            fds.push(fd);
-            const info = fstatSync(fd, { bigint: true });
-            if (!info.isDirectory())
-                throw new Error('codex-security: worker source parent is not a directory');
-            paths.push({ path: current, fd, identity: { dev: info.dev, ino: info.ino } });
-        }
-        const file = rawOpenat(fd, parts[parts.length - 1], constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK, 'unsigned int', 0);
+        for (const component of parts.slice(0, -1))
+            pinDirectory(component);
+        const file = openAt(fd, parts[parts.length - 1], constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
         if (file < 0)
             throw new Error('codex-security: secure worker file open failed (errno ' + api.errno() + ')');
         fds.push(file);
@@ -115,22 +95,14 @@ function openPosix(root, source, rootIdentity) {
     }
 }
 function openWindows(root, source, rootIdentity) {
-    const kernel = nativeApi().load('kernel32.dll');
-    const native = {
-        create: kernel.func('void * __stdcall CreateFileW(const char16_t *, uint32_t, uint32_t, void *, uint32_t, uint32_t, void *)'),
-        attributes: kernel.func('uint32_t __stdcall GetFileAttributesW(const char16_t *)'),
-        close: kernel.func('int __stdcall CloseHandle(void *)'),
-        lastError: kernel.func('uint32_t __stdcall GetLastError(void)'),
-        read: kernel.func('int __stdcall ReadFile(void *, void *, uint32_t, _Out_ uint32_t *, void *)'),
-    };
+    const native = windowsFunctions();
     const handles = [];
     const close = () => { for (const handle of handles.reverse())
         native.close(handle); handles.length = 0; };
-    const invalid = (handle) => !handle || handle === -1n || handle === 0xffffffffffffffffn || handle === 0xffffffffn;
     const pinDirectory = (path) => {
         const name = toNamespacedPath(path);
         const handle = native.create(name, 0x20, 1, null, 3, 0x02200000, null);
-        if (invalid(handle))
+        if (invalidHandle(handle))
             throw new Error('codex-security: secure worker directory open failed (' + native.lastError() + ')');
         handles.push(handle);
         const attr = native.attributes(name);
@@ -153,7 +125,7 @@ function openWindows(root, source, rootIdentity) {
         }
         const path = toNamespacedPath(resolve(current, parts[parts.length - 1]));
         const handle = native.create(path, 0x80000000, 1, null, 3, 0x00200080, null);
-        if (invalid(handle))
+        if (invalidHandle(handle))
             throw new Error('codex-security: secure worker file open failed (' + native.lastError() + ')');
         handles.push(handle);
         const attributes = native.attributes(path);
@@ -209,9 +181,9 @@ export async function digestWorkerSource(root, path, identity, signal) {
     try {
         const hash = createHash('sha256');
         let blocks = 0;
+        const block = Buffer.alloc(65536);
         for (;;) {
             signal?.throwIfAborted();
-            const block = Buffer.alloc(65536);
             const count = file.read(block);
             if (!count)
                 break;

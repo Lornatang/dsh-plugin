@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawn } from 'node:child_process'
+import { createDshTest, packBundle, stopServer } from '../../../../.github/dsh-test.mjs'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import { tmpdir } from 'node:os'
@@ -13,31 +13,20 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const temp = mkdtempSync(join(tmpdir(), 'frontgate-dsh-integration-'))
 const home = join(temp, 'home')
 const dshHome = join(temp, 'dsh-home')
-const dsh = join(install, 'node_modules', '.bin', 'dsh')
 const password = 'integration-test-password'
-const runNpm = (args, options) => process.env.npm_execpath
-  ? execFileSync(process.execPath, [process.env.npm_execpath, ...args], options)
-  : execFileSync('npm', args, options)
 const env = {
   HOME: home,
   DSH_HOME: dshHome,
   DSH_FRONTGATE_PASSWORD: password,
   PATH: join(install, 'node_modules', '.bin') + delimiter + process.env.PATH,
 }
+const dsh = createDshTest(temp, env)
 let server
 let output = ''
 try {
   mkdirSync(home, { recursive: true })
-  const version = execFileSync(dsh, ['--version'], { env, cwd: temp, encoding: 'utf8' }).trim()
-  assert.ok(version, 'DSH did not report its version')
-  const packageOutput = JSON.parse(runNpm(['pack', '--ignore-scripts', '--json', '--pack-destination', temp], {
-    cwd: root, encoding: 'utf8',
-  }))
-  const packed = Array.isArray(packageOutput) ? packageOutput[0] : Object.values(packageOutput)[0]
-  assert.ok(packed?.filename, 'npm pack did not return a package')
-  execFileSync(dsh, ['plugin', '--profile', 'web', 'add', join(temp, packed.filename), '--registry=https://registry.npmjs.org/'], {
-    env, cwd: temp, timeout: 120000, stdio: 'pipe',
-  })
+  const version = await dsh.version()
+  await dsh.add('web', await packBundle(root, temp))
   const profile = join(dshHome, 'profiles', 'web')
   const profilePackage = JSON.parse(readFileSync(join(profile, 'package.json'), 'utf8'))
   assert.match(profilePackage.dependencies['@lornatang/dsh-frontgate'], /^file:/)
@@ -48,7 +37,7 @@ try {
   )
   writeFileSync(join(profile, 'cordis.patch.yml'),
     "- id: frontgate\n  config:\n    listenHost: '127.0.0.1'\n    listenPort: 0\n")
-  server = spawn(dsh, ['web', '--no-open', '--port', '0'], { env, cwd: temp, stdio: ['ignore', 'pipe', 'pipe'] })
+  server = dsh.start(['web'])
   server.stdout.on('data', (chunk) => { output += chunk.toString() })
   server.stderr.on('data', (chunk) => { output += chunk.toString() })
   const started = Date.now()
@@ -125,11 +114,6 @@ try {
   if (safe.length) process.stderr.write(safe.join('\n') + '\n')
   throw error
 } finally {
-  if (server && server.exitCode === null && server.signalCode === null) {
-    const exited = new Promise((resolve) => server.once('exit', resolve))
-    server.kill('SIGTERM')
-    await Promise.race([exited, delay(5000)])
-    if (server.exitCode === null && server.signalCode === null) { server.kill('SIGKILL'); await exited }
-  }
+  await stopServer(server)
   rmSync(temp, { recursive: true, force: true })
 }

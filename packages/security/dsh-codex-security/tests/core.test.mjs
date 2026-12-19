@@ -95,6 +95,10 @@ test('apply registers the documented tool surface and bundled skills', async () 
   const skills = loadBundledSkills(repoRoot)
   assert.ok(skills.some(skill => skill.name === 'check-skills'))
   assert.ok(skills.some(skill => skill.name === 'threat-model-visualize'))
+  assert.ok(skills.some(skill => skill.name === 'encryption-pqc-audit'))
+  assert.deepEqual(skills.find(skill => skill.name === 'optimize-container')?.invocation,
+    { modelInvocable: false, userInvocable: true })
+  assert.deepEqual(skills.filter(skill => !skill.invocation.modelInvocable).map(skill => skill.name), ['optimize-container'])
   const skillNames = skills.map((skill) => skill.name).sort()
   assert.deepEqual(skillNames, [...SKILL_NAMES].sort())
   for (const skill of skills) {

@@ -1,36 +1,22 @@
 import assert from 'node:assert/strict'
-import { execFile, spawn } from 'node:child_process'
+import { createDshTest, packBundle, stopServer } from './dsh-test.mjs'
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { promisify } from 'node:util'
 import { probePath } from './dsh-bundle-probe.mjs'
 
-const run = promisify(execFile)
 const { name, version } = JSON.parse(await readFile('package.json', 'utf8'))
-const executable = process.env.DSH_TEST_EXECUTABLE || process.env.DSH_TEST_BINARY || 'dsh'
 const temp = await mkdtemp(join(tmpdir(), 'dsh-bundle-test-'))
 const env = { ...process.env, HOME: join(temp, 'home'), DSH_HOME: join(temp, 'dsh-home'), DSH_BUNDLE_UNDER_TEST: name }
-delete env.DSH_PROFILE
-
-const dsh = args => run(executable, args, { env, cwd: temp, timeout: 240000, maxBuffer: 4 * 1024 * 1024 })
+const dsh = createDshTest(temp, env)
 let server
-let exited
 let output = ''
 
 try {
   await mkdir(env.HOME)
-  const hostVersion = (await dsh(['--version'])).stdout.trim()
-  assert.ok(hostVersion, 'DSH did not report a version')
-  if (env.DSH_TEST_VERSION) assert.equal(hostVersion, env.DSH_TEST_VERSION)
-
-  const packArgs = ['pack', '--ignore-scripts', '--json', '--pack-destination', temp]
-  const { stdout } = process.env.npm_execpath
-    ? await run(process.execPath, [process.env.npm_execpath, ...packArgs], { timeout: 60000 })
-    : await run('npm', packArgs, { timeout: 60000 })
-  const [{ filename }] = JSON.parse(stdout)
-  await dsh(['plugin', '--profile', 'web', 'add', join(temp, filename), '--registry=https://registry.npmjs.org/'])
+  const hostVersion = await dsh.version()
+  await dsh.add('web', await packBundle(process.cwd(), temp))
   const installed = JSON.parse(await readFile(join(env.DSH_HOME, 'profiles', 'web', 'node_modules', name, 'package.json'), 'utf8'))
   assert.equal(installed.name, name)
   assert.equal(installed.version, version)
@@ -38,10 +24,7 @@ try {
   await copyFile(new URL('./dsh-bundle-probe.mjs', import.meta.url), join(temp, 'probe.mjs'))
   const patch = join(temp, 'probe.yml')
   await writeFile(patch, '- insert:\n    - id: dsh-bundle-probe\n      name: ./probe.mjs\n')
-  server = spawn(executable, ['web', '--patch', patch, '--no-open', '--port', '0'], {
-    env, cwd: temp, stdio: ['ignore', 'pipe', 'pipe'],
-  })
-  exited = new Promise(resolve => { server.once('close', resolve) })
+  server = dsh.start(['web', '--patch', patch])
   let launchError
   server.once('error', error => { launchError = error })
   for (const stream of [server.stdout, server.stderr]) stream.on('data', data => { output += data })
@@ -69,10 +52,6 @@ try {
   if (diagnostics.length) console.error(diagnostics.join('\n'))
   throw error
 } finally {
-  if (server && server.exitCode === null && server.signalCode === null) {
-    server.kill()
-    const timer = setTimeout(() => server.kill('SIGKILL'), 5000)
-    try { await exited } finally { clearTimeout(timer) }
-  }
+  await stopServer(server)
   await rm(temp, { recursive: true, force: true, maxRetries: 3 })
 }

@@ -1,31 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, writeFile as writeFileCallback } from 'node:fs';
 import { link, lstat, mkdir, readdir, readlink, realpath, stat } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep, toNamespacedPath } from 'node:path';
 import { getSystemErrorName, promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
+import { getKoffi, invalidHandle, openAt, windowsFunctions } from './native-fs.js';
 import { canonicalProspectivePath, isWithin } from './util.js';
 const writeFile = promisify(writeFileCallback);
-const require = createRequire(import.meta.url);
-const KOFFI_VERSION = '3.3.8';
-let koffi;
-function getKoffi() {
-    if (koffi)
-        return koffi;
-    try {
-        // Load the platform prebuild directly. The koffi wrapper's install script
-        // is rejected by pnpm's default dependency-build policy in a DSH profile.
-        const native = require(`@koromix/koffi-${process.platform}-${process.arch}`);
-        if (native.version !== KOFFI_VERSION || typeof native.load !== 'function' || typeof native.errno !== 'function') {
-            throw new Error('incompatible native filesystem module');
-        }
-        return koffi = native;
-    }
-    catch (error) {
-        throw new Error('codex-security: secure export requires native filesystem support for this platform', { cause: error });
-    }
-}
 async function captureProtected(path) {
     const canonical = await canonicalProspectivePath(path);
     try {
@@ -240,15 +221,16 @@ export async function createExportValidator(options) {
         await assertNoProtectedAliases(roots, output);
     };
 }
+let posix;
 function posixFunctions() {
+    if (posix)
+        return posix;
     const libc = getKoffi().load(null);
     if (!constants.O_DIRECTORY || !constants.O_NOFOLLOW)
         throw new Error('codex-security: secure export is unavailable on this platform');
-    // Both APIs are variadic; Darwin ARM64 uses a different ABI for variadic arguments.
-    const openat = libc.func('int openat(int, const char *, int, ...)');
     const fcntl = libc.func('int fcntl(int, int, ...)');
-    return {
-        openat: (parent, name, flags, mode) => openat(parent, name, flags, 'unsigned int', mode),
+    return posix = {
+        openat: openAt,
         mkdirat: libc.func('int mkdirat(int, const char *, unsigned int)'),
         linkat: libc.func('int linkat(int, const char *, int, const char *, int)'),
         unlinkat: libc.func('int unlinkat(int, const char *, int)'),
@@ -425,20 +407,6 @@ async function writePosix(options, output) {
             closeSync(directory.fd);
     }
 }
-function windowsFunctions() {
-    const kernel = getKoffi().load('kernel32.dll');
-    return {
-        create: kernel.func('void * __stdcall CreateFileW(const char16_t *, uint32_t, uint32_t, void *, uint32_t, uint32_t, void *)'),
-        attributes: kernel.func('uint32_t __stdcall GetFileAttributesW(const char16_t *)'),
-        close: kernel.func('int __stdcall CloseHandle(void *)'),
-        lastError: kernel.func('uint32_t __stdcall GetLastError(void)'),
-        mutex: kernel.func('void * __stdcall CreateMutexW(void *, int, const char16_t *)'),
-        wait: kernel.func('uint32_t __stdcall WaitForSingleObject(void *, uint32_t)'),
-        release: kernel.func('int __stdcall ReleaseMutex(void *)'),
-        write: kernel.func('int __stdcall WriteFile(void *, const void *, uint32_t, _Out_ uint32_t *, void *)'),
-    };
-}
-function invalidHandle(value) { return value === -1n || value === 0xffffffffffffffffn || value === 0xffffffffn; }
 async function writeWindowsBytes(native, handle, data) {
     for (let offset = 0; offset < data.length;) {
         const chunk = data.subarray(offset, Math.min(offset + 1024 * 1024, data.length));
@@ -456,7 +424,7 @@ async function writeWindowsFile(native, path, options) {
     // DELETE_ON_CLOSE removes our own file by handle; the sharing mode prevents
     // a concurrent process from renaming, replacing or modifying the stage.
     const stage = native.create(toNamespacedPath(temporary), 0xc0010000, 1, null, 1, 0x04000080, null);
-    if (!stage || invalidHandle(stage))
+    if (invalidHandle(stage))
         throw new Error(`codex-security: cannot create temporary export (${native.lastError()})`);
     try {
         const data = Buffer.from(options.content, 'utf8');
@@ -470,7 +438,7 @@ async function writeWindowsFile(native, path, options) {
             if (!['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS'].includes(error.code ?? ''))
                 throw error;
             const destination = native.create(toNamespacedPath(path), 0x40000000, 1, null, 1, 0x80, null);
-            if (!destination || invalidHandle(destination)) {
+            if (invalidHandle(destination)) {
                 const code = native.lastError();
                 const failure = new Error(`codex-security: cannot create export (${code})`);
                 if (code === 80 || code === 183)
@@ -508,7 +476,7 @@ async function acquireWindowsExportLock(native) {
     let acquired = false;
     try {
         handle = native.mutex(null, 0, 'Global\\dsh-codex-security-export-v1');
-        if (!handle || invalidHandle(handle))
+        if (invalidHandle(handle))
             throw new Error(`codex-security: cannot acquire export lock (${native.lastError()})`);
         const deadline = Date.now() + 30000;
         for (;;) {

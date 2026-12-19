@@ -1,82 +1,18 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { launchChrome } from './chrome-launch.mjs'
-import { dismissKnownOnboarding } from './browser-ui.mjs'
+import { dismissKnownOnboarding, withTestBrowser } from '../../../../.github/browser-ui.mjs'
 
 /** Exercise the installed client in an isolated Chrome profile, when available. */
 export async function verifyBrowser(launchUrl, temp, serverMode = false) {
-  const chromePath = process.env.CHROME_PATH || [
-    '/usr/bin/google-chrome', '/usr/bin/chromium',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  ].find((path) => existsSync(path))
-  if (!chromePath) {
-    if (process.env.CI) throw new Error('Chrome is required in CI; set CHROME_PATH')
-    console.log('Chrome unavailable; browser smoke check skipped.')
-    return
-  }
-  const chrome = await launchChrome(chromePath, temp)
-  let socket
-  try {
-    const response = await fetch(`http://127.0.0.1:${chrome.port}/json/new?about:blank`, { method: 'PUT', signal: AbortSignal.timeout(15000) })
-    if (!response.ok) throw new Error(`Chrome could not create a test tab: HTTP ${response.status}`)
-    const target = await response.json()
-    socket = new WebSocket(target.webSocketDebuggerUrl)
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => finish(new Error('Chrome debugging connection timed out')), 15000)
-      const finish = (error) => {
-        clearTimeout(timer)
-        socket.removeEventListener('open', opened)
-        socket.removeEventListener('error', failed)
-        socket.removeEventListener('close', closed)
-        if (error) reject(error)
-        else resolve()
-      }
-      const opened = () => finish()
-      const failed = () => finish(new Error('Chrome debugging connection failed'))
-      const closed = () => finish(new Error('Chrome debugging connection closed before opening'))
-      socket.addEventListener('open', opened, { once: true })
-      socket.addEventListener('error', failed, { once: true })
-      socket.addEventListener('close', closed, { once: true })
-    })
-    const pending = new Map()
-    let id = 0
-    socket.addEventListener('message', (event) => {
-      const message = JSON.parse(event.data)
-      const waiter = pending.get(message.id)
-      if (waiter) {
-        pending.delete(message.id)
-        clearTimeout(waiter.timer)
-        if (message.error) waiter.reject(new Error(message.error.message))
-        else waiter.resolve(message.result)
-      }
-    })
-    const send = (method, params = {}) => new Promise((resolve, reject) => {
-      const next = ++id
-      const timer = setTimeout(() => { pending.delete(next); reject(new Error(`browser command timed out: ${method}`)) }, 15000)
-      pending.set(next, { resolve, reject, timer })
-      socket.send(JSON.stringify({ id: next, method, params }))
-    })
-    const evaluate = async (expression) => {
-      const response = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
-      if (response.exceptionDetails) throw new Error(response.exceptionDetails.text)
-      return response.result.value
-    }
+  await withTestBrowser(launchUrl, temp, async ({ send, evaluate }) => {
     const capture = async (name) => {
       if (!process.env.DSH_TEST_SCREENSHOT_DIR) return
       await mkdir(process.env.DSH_TEST_SCREENSHOT_DIR, { recursive: true })
       const frame = await send('Page.captureScreenshot', { format: 'png' })
       await writeFile(join(process.env.DSH_TEST_SCREENSHOT_DIR, `${name}.png`), Buffer.from(frame.data, 'base64'))
     }
-    await send('Page.enable')
-    if (process.env.DSH_TEST_THEME) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: process.env.DSH_TEST_THEME }] })
-    if (process.env.DSH_TEST_LANGUAGE) {
-      const version = await send('Browser.getVersion')
-      await send('Network.setUserAgentOverride', { userAgent: version.userAgent, acceptLanguage: process.env.DSH_TEST_LANGUAGE })
-    }
-    await send('Page.navigate', { url: launchUrl })
     let clicked = false
     for (let i = 0; i < 300; i++) {
       clicked = await evaluate(`(() => {
@@ -228,8 +164,5 @@ export async function verifyBrowser(launchUrl, temp, serverMode = false) {
       assert.ok(connected, 'single-service configuration did not connect')
       console.log('Chrome: saved a Confluence-only URL and connected successfully.')
     }
-  } finally {
-    socket?.close()
-    await chrome.close()
-  }
+  })
 }

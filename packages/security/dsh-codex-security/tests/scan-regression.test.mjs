@@ -12,7 +12,7 @@ import { SecurityService } from '../lib/service.js'
 import { resolveTarget } from '../lib/target.js'
 import { createSecurityTools } from '../lib/tools.js'
 import { ScanStore } from '../lib/store.js'
-import { TOOL_NAMES, VERSION } from '../lib/constants.js'
+import { SKILL_NAMES, TOOL_NAMES, VERSION } from '../lib/constants.js'
 import { normalizeFinding } from '../lib/contracts.js'
 import { acquireStateLock } from '../lib/state-lock.js'
 
@@ -651,11 +651,15 @@ test('generic start tool uses the configured default mode', async () => {
   } finally { await f.cleanup() }
 })
 
-test('published documentation tracks the registered tool surface', async () => {
+test('published documentation tracks registered tools and bundled skills', async () => {
   const root = new URL('../', import.meta.url)
   const docs = await readFile(new URL('docs/TOOLS.md', root), 'utf8')
   const documented = [...docs.matchAll(/^### `(codex_security_[a-z_]+)`$/gm)].map((match) => match[1]).sort()
   assert.deepEqual(documented, [...TOOL_NAMES].sort())
+  const catalog = await readFile(new URL('skills/README.md', root), 'utf8')
+  const skillTable = catalog.split('## The skills')[1].split('## ')[0]
+  const skills = [...skillTable.matchAll(/^\| `([a-z][a-z-]+)` \|/gm)].map(match => match[1])
+  assert.deepEqual(skills.sort(), [...SKILL_NAMES].sort())
   const pkg = JSON.parse(await readFile(new URL('package.json', root), 'utf8'))
   assert.equal(pkg.version, VERSION)
   assert.ok(pkg.files.includes('docs'))

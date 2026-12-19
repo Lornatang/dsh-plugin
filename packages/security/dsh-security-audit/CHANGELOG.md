@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.17 - 2026-12-20
+
+- Sync the skill with Cloudflare security-audit-skill at `ff8913c`. Include the sparse-checkout fixture, distinguish unit-review reports from six-phase inputs, and update dependency archive handling, review gates and delegation.
+- Keep the DSH bounded readers and native Windows checks. Locate the Git for Windows shell for the sparse-checkout test. Verify the package on DSH 0.3.0-rc.4.
+
 ## 0.1.16 - 2026-12-15
 
 - Fix the Windows native input helpers to return decoded file content and line counts, restoring validators on Windows.

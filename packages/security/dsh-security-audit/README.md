@@ -111,7 +111,7 @@ The row requires the host's `skills` service. Its provider contributes the `secu
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-The workflow, scripts, and report schema derive from [Cloudflare security-audit-skill at `15939b9`](https://github.com/cloudflare/security-audit-skill/tree/15939b9ecd55c2dcf402c1fb053d370ac94da467), synced from baseline `c1c8a8c` across 68 upstream commits. DSH uses its own bounded, platform-specific input readers and plugin packaging; upstream `safe-open.cjs` and its tests remain in the skill directory, while the DSH validators use `bounded-input.cjs`/`windows-safe-input.cjs` so native Windows handle protection is preserved. Upstream now allows checks within one archived attempt to share an artifact while still rejecting reuse across attempts and reused verifier owners; older ledgers that violate the new archived-attempt rules can fail validation. Audit findings depend on the host, model, and review conditions.
+The workflow, scripts, and report schema derive from [Cloudflare security-audit-skill at `ff8913c`](https://github.com/cloudflare/security-audit-skill/tree/ff8913ca900023b4b50b7d0db54fb9c321d7d29f), synced from baseline `15939b9` across 20 upstream commits. DSH uses its own bounded, platform-specific input readers and plugin packaging; upstream `safe-open.cjs` and its tests remain in the skill directory, while the DSH validators use `bounded-input.cjs`/`windows-safe-input.cjs` so native Windows handle protection is preserved. The two validators apply to six-phase audits. Unit reviews produce an object in `findings.json` and have no coverage ledger. Audit findings depend on the host, model, and review conditions.
 
 <details>
 <summary>Implementation internals — click to expand</summary>
@@ -138,7 +138,7 @@ The two CLI validators check JSON structure and security-audit-specific invarian
 | `skills/security-audit/safe-open.cjs`, `safe-git.cjs`, `target-files.cjs` | Upstream safe-open, safe-git, and target-file helpers used by the skill scripts. |
 | `skills/security-audit/**/*.test.cjs` | Upstream script and validator tests, including nested review suites; excluded from the published tarball. |
 | `tests/*.test.mjs` | Registry lifecycle, platform behavior, Windows validator regression, and benchmark tests. |
-| `examples/sparse-checkout/create-fixture.sh` | Test fixture used by the upstream sparse-checkout tests; not published. |
+| `skills/security-audit/examples/sparse-checkout/` | Sparse-checkout fixture and example coverage ledger bundled with the skill. |
 
 </details>
 
@@ -150,7 +150,7 @@ The two CLI validators check JSON structure and security-audit-specific invarian
 - [CHANGELOG.md](CHANGELOG.md) — package release history.
 - [scripts/verify-dsh.mjs](scripts/verify-dsh.mjs) — installs the packed bundle into a temporary profile, runs its validators, and boots DSH.
 - [Skill instructions](skills/security-audit/SKILL.md) — modes, execution boundary, profiles, evidence rules, and outputs.
-- [Upstream Cloudflare security-audit-skill](https://github.com/cloudflare/security-audit-skill/tree/15939b9ecd55c2dcf402c1fb053d370ac94da467) — source documentation, the container kit, and CI examples. The upstream repo-level `containers/` kit is not bundled in this package; consult the upstream repository for its Docker guidance.
+- [Upstream Cloudflare security-audit-skill](https://github.com/cloudflare/security-audit-skill/tree/ff8913ca900023b4b50b7d0db54fb9c321d7d29f) — source documentation, the container kit, and CI examples. The upstream repo-level `containers/` kit is not bundled in this package; consult the upstream repository for its Docker guidance.
 - [DeepSeek Harness configuration catalog](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/config-catalog.md) — the loader semantics the bundle row follows.
 - [NOTICE](NOTICE) and [MIT license](LICENSE) — package notices and license.
 

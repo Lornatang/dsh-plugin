@@ -111,7 +111,7 @@ bundle 自带以下 patch；没有声明插件专用配置字段：
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-工作流、脚本和报告 schema 以 [Cloudflare security-audit-skill `15939b9`](https://github.com/cloudflare/security-audit-skill/tree/15939b9ecd55c2dcf402c1fb053d370ac94da467) 为基准，自基线 `c1c8a8c` 起同步了 68 个上游提交。DSH 使用自己的跨平台有界输入读取器和插件打包；上游的 `safe-open.cjs` 及其测试仍随技能提供，但 DSH 校验器使用 `bounded-input.cjs`/`windows-safe-input.cjs` 以保留原生 Windows 句柄保护。上游现在允许同一归档尝试内的检查共享 artifact，但仍拒绝跨尝试复用及复用验证者所有者；违反新归档尝试规则的旧账本可能校验失败。审计发现取决于宿主、模型和实际审查条件。
+工作流、脚本和报告 schema 以 [Cloudflare security-audit-skill `ff8913c`](https://github.com/cloudflare/security-audit-skill/tree/ff8913ca900023b4b50b7d0db54fb9c321d7d29f) 为基准，自基线 `15939b9` 起同步了 20 个上游提交。DSH 使用自己的跨平台有界输入读取器和插件打包；上游的 `safe-open.cjs` 及其测试仍随技能提供，但 DSH 校验器使用 `bounded-input.cjs`/`windows-safe-input.cjs` 以保留原生 Windows 句柄保护。两个校验器只适用于六阶段审计。单元审查的 `findings.json` 是对象，不生成覆盖账本。审计发现取决于宿主、模型和实际审查条件。
 
 <details>
 <summary>实现内幕 — 点击展开</summary>
@@ -138,7 +138,7 @@ bundle 在 `package.json` 中声明一个宿主入口，通过 `cordis.patch.yml
 | `skills/security-audit/safe-open.cjs`、`safe-git.cjs`、`target-files.cjs` | 上游安全打开、安全 git 和目标文件辅助，供技能脚本使用。 |
 | `skills/security-audit/**/*.test.cjs` | 上游脚本与校验器测试，包括嵌套审查套件；不进入发布压缩包。 |
 | `tests/*.test.mjs` | 注册表生命周期、平台行为、Windows 校验器回归和基准测试。 |
-| `examples/sparse-checkout/create-fixture.sh` | 上游稀疏检出测试使用的夹具；不发布。 |
+| `skills/security-audit/examples/sparse-checkout/` | 技能内置的稀疏检出测试夹具和覆盖账本示例。 |
 
 </details>
 
@@ -150,7 +150,7 @@ bundle 在 `package.json` 中声明一个宿主入口，通过 `cordis.patch.yml
 - [CHANGELOG.md](CHANGELOG.md) — 软件包发布历史。
 - [scripts/verify-dsh.mjs](scripts/verify-dsh.mjs) — 将打包后的 bundle 安装到临时 profile、运行校验器并启动 DSH。
 - [技能说明](skills/security-audit/SKILL.md) — 模式、执行边界、profile、证据规则和输出。
-- [上游 Cloudflare security-audit-skill](https://github.com/cloudflare/security-audit-skill/tree/15939b9ecd55c2dcf402c1fb053d370ac94da467) — 源文档、容器工具包和 CI 示例。上游仓库级的 `containers/` 工具包未打进本包；Docker 指南请参考上游仓库。
+- [上游 Cloudflare security-audit-skill](https://github.com/cloudflare/security-audit-skill/tree/ff8913ca900023b4b50b7d0db54fb9c321d7d29f) — 源文档、容器工具包和 CI 示例。上游仓库级的 `containers/` 工具包未打进本包；Docker 指南请参考上游仓库。
 - [DeepSeek Harness 配置目录](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/config-catalog.md) — bundle 行所遵循的加载器语义。
 - [NOTICE](NOTICE) 和 [MIT 许可证](LICENSE) — 软件包声明和许可证。
 

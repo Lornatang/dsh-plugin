@@ -33,6 +33,12 @@ Install the resulting tarball into a test profile with
 without a matching GitHub Release, set `DSH_CAVEMAN_LEARN_BINARY` to a locally
 built analyzer before testing session analysis.
 
+## Test against DSH
+
+Run `npm run test:dsh` from a package directory after building. Set `DSH_TEST_INSTALL_DIR` to the directory containing `node_modules/@deepseek-ai/dsh` and put pnpm on `PATH`. Optionally set `DSH_TEST_VERSION` to require an exact host version. The test installs a locally packed bundle in a temporary profile. Set `CHROME_PATH` for the browser checks in Atlassian and GitHub.
+
+CI resolves `@deepseek-ai/dsh@next` once for all seven integration jobs. The current development packages target DSH 0.3.0-rc.4. That host requires Node.js `^24.22.3 || >=26.13.1`. Node.js 22.19 is the separate minimum for package builds and unit tests. Shared test helpers live under `.github/` and stay out of the published bundles.
+
 ## Release a plugin
 
 1. Update the plugin's version in its `package.json` and `package-lock.json`,

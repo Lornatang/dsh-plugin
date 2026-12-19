@@ -32,6 +32,8 @@ test('real Cordis and DSH registries load and execute the packaged host plugin',
       const skill = await skills.get(name)
       assert.equal(skill?.source, 'bundled', name)
       assert.ok(skill.content.length > 100, name)
+      assert.equal(skill.invocation.userInvocable, true, name)
+      assert.equal(skill.invocation.modelInvocable, name !== 'optimize-container', name)
     }
     for (const name of TOOL_NAMES) assert.ok(tools.get(name), name)
 

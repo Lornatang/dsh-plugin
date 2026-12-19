@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -14,6 +15,7 @@ import { openInBrowser } from './open-url.js'
 import { deferredOutputValidation, validateOutput } from './output-validator.js'
 import { sameTokens, type SessionLease, type SessionStore } from './store.js'
 
+const CLIENT_VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version
 const MAX_DISCOVERY_BYTES = 8 * 1024 * 1024
 const MAX_TOOL_BYTES = 512 * 1024
 
@@ -320,7 +322,7 @@ export class AtlassianBridge {
     for (let attempt = 0; attempt < 2; attempt++) {
       check()
       this.#setStatus('connecting')
-      const client = new Client({ name: 'dsh-atlassian', version: '0.1.15' }, { jsonSchemaValidator: deferredOutputValidation })
+      const client = new Client({ name: 'dsh-atlassian', version: CLIENT_VERSION }, { jsonSchemaValidator: deferredOutputValidation })
       // Releasing the session lease here would race the SDK's saveTokens; an
       // exchange that is still in flight is released by its own finally block.
       client.onerror = () => { const operation = this.#operation.getStore(); if (operation?.exchangePending) operation.releaseRefresh?.() }

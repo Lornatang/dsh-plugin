@@ -25,7 +25,7 @@ Call `codex_security_inspect_setup` once and note `stateDir`, `maxFiles`, `maxFi
 
 Determine the comparison precisely and write it down before starting: base revision, head revision, and whether the working tree is included. Use read-only Git commands through `bash`, such as `git rev-parse HEAD`, `git merge-base <base> <head>`, `git diff --name-status <base>...<head>`, `git diff --stat`, `git status --porcelain`, `git log --oneline -n 20`, and `git show <base>:<path>` for a file deleted by the change. Never fetch, pull, checkout, or mutate refs. The plugin's diff scan requires a Git checkout; for a supplied patch or directory pair outside Git, report the limitation and use an appropriately scoped directory review instead.
 
-Collect the authoritative changed-file list with statuses (added, modified, deleted, renamed, copied, unmerged). Include staged, unstaged, and untracked paths when the working tree is in scope. Keep the list; the sealed scan must account for every entry on it.
+Collect the authoritative changed-file list with statuses (added, modified, deleted, renamed, copied, unmerged). Include staged, unstaged, and untracked paths when the working tree is in scope. Keep tracked changes in scope even when ignore rules match them. Compare the list with the bound inventory and record any omitted paths as coverage gaps.
 
 ## 3. Bind the target and start the scan
 

@@ -1,6 +1,8 @@
 # Codex Security compatibility
 
-The reference is [OpenAI Codex Security CLI and SDK 0.13.0](https://github.com/openai/codex-security/tree/npm-v0.13.0) and its bundled plugin 0.1.95. DSH implements the workflows through its own host services and `codex_security_*` tools.
+The reference is [OpenAI Codex Security CLI and SDK 0.14.1](https://github.com/openai/codex-security/tree/npm-v0.14.1) and its bundled plugin 0.1.95. DSH implements the workflows through its own host services and `codex_security_*` tools.
+
+The 0.14.1 reference keeps the existing manifest, coverage and finding schemas. The DSH adapters retain the additional coverage receipts and `cs_` scan identifiers. The new inventory skill covers documented encryption dependencies and migration planning. The container workflow requires explicit user invocation and a separate CLI. The hosted scanner, external validation services and Docker executor remain external.
 
 The 0.13.0 release adds `scan.review.deferredCount` to new manifests and keeps manifests without it readable with unknown deferred work. DSH counts every launched Deep worker attempt, including attempts interrupted by a host restart, against `maxDiscoveryRuns`; upstream excludes coordinator-shutdown interruptions on resume. New DSH scans record `review.deferredCount` and surface a positive count in the generated report and SARIF notifications.
 
@@ -8,9 +10,9 @@ The 0.13.0 SARIF contract stores the scan ID in `runs[].properties.codexSecurity
 
 | Area | DSH behavior | Remaining difference |
 | --- | --- | --- |
-| Skills | DSH registers all 20 reference skill names. Instructions are adapted to available DSH tools. | Cloud findings and publication use authenticated official integrations supplied by the host. Live account access, publication and Cloud validation need the corresponding account and integrations. |
+| Skills | DSH registers all 22 reference skill names. Instructions are adapted to available DSH tools. | Cloud findings and publication use authenticated official integrations supplied by the host. Live account access, publication and Cloud validation need the corresponding account and integrations. |
 | Findings and seal | New scans use the Codex v1 target and finding identities, coverage and evidence references, and the canonical threat-model projection. The workbench verifies the saved threat-model digest before displaying it. | The reference validator can check Standard and Deep fixtures when `CODEX_SECURITY_REFERENCE_ROOT` is supplied. This verifies the tested contract and the selected artifacts. |
-| Patch risk | DSH validates an assessment against the schema shipped by the official 0.13.0 release. | Assessment and merge authority remain separate from schema validation. |
+| Patch risk | DSH validates an assessment against the schema shipped by the official 0.14.1 release. | Assessment and merge authority remain separate from schema validation. |
 | Drafts and candidates | Drafts accept `coverage` or DSH `reviewState`. Discovery, validation and attack-path records accept the Codex-style nested data as well as DSH's flat forms and retain the nested evidence. | Tool names and several arguments differ. DSH candidate submission appends and deduplicates rather than replacing the complete candidate set; Codex pagination and handoff claims are not implemented. |
 | Deep scan | A durable coordinator launches isolated independent DSH workers, seals Standard child scans, merges findings conservatively and enforces worker, attempt, no-new and time limits. | DSH uses its own model provider and source-only worker tools; it does not reproduce the Codex SDK implementation or enforce token/dollar budgets. Automatic diff scans are unsupported; interrupted attempts remain counted against the run budget after a host restart. |
 | Lifecycle and state | SQLite locks serialize campaign ownership, scans and indexes across processes. A hashed recovery claim permits authorized takeover. | Resume is explicit and requires a live DSH agent; SQLite locking requires trusted local storage. The claim is not a Codex handoff token. |

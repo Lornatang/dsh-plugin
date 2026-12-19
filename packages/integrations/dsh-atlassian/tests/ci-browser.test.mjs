@@ -3,8 +3,8 @@ import { chmod, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { launchChrome } from '../scripts/chrome-launch.mjs'
-import { dismissKnownOnboarding } from '../scripts/browser-ui.mjs'
+import { launchChrome } from '../../../../.github/chrome-launch.mjs'
+import { dismissKnownOnboarding } from '../../../../.github/browser-ui.mjs'
 
 async function fakeChrome(temp, mode) {
   const executable = join(temp, 'fake-chrome')

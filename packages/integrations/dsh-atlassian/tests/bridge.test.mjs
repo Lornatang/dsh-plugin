@@ -27,8 +27,15 @@ async function startToolBridge(t, options) {
     await rm(dir, { recursive: true, force: true })
   })
   await bridge.start()
-  return { bridge, tools }
+  return { bridge, tools, mock }
 }
+
+test('MCP initialization reports the installed Atlassian package version', async (t) => {
+  const { mock } = await startToolBridge(t)
+  const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  const hello = mock.calls.find(call => call.method === 'initialize')
+  assert.deepEqual(hello.params.clientInfo, { name: 'dsh-atlassian', version })
+})
 
 test('routes structured results from every discovery page through one validation boundary', async (t) => {
   const issue = { name: 'getJiraIssue', inputSchema: { type: 'object' }, outputSchema: {

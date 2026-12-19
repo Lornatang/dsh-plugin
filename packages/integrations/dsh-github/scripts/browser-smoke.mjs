@@ -1,50 +1,10 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
-import { launchChrome } from './chrome-launch.mjs'
-import { dismissKnownOnboarding } from './browser-ui.mjs'
+import { dismissKnownOnboarding, withTestBrowser } from '../../../../.github/browser-ui.mjs'
 
 export async function verifyBrowser(launchUrl, temp) {
-  const chromePath = process.env.CHROME_PATH || ['/usr/bin/google-chrome', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((path) => existsSync(path))
-  if (!chromePath) {
-    if (process.env.CI) throw new Error('Chrome is required in CI; set CHROME_PATH')
-    console.log('Chrome unavailable; browser check skipped.')
-    return
-  }
-  const chrome = await launchChrome(chromePath, temp)
-  let socket
-  try {
-    const response = await fetch(`http://127.0.0.1:${chrome.port}/json/new?about:blank`, { method: 'PUT', signal: AbortSignal.timeout(15000) })
-    assert.equal(response.status, 200)
-    const target = await response.json()
-    socket = new WebSocket(target.webSocketDebuggerUrl)
-    await new Promise((resolve, reject) => { socket.addEventListener('open', resolve, { once: true }); socket.addEventListener('error', reject, { once: true }) })
-    const pending = new Map()
-    let id = 0
-    socket.addEventListener('message', (event) => {
-      const message = JSON.parse(event.data)
-      const waiter = pending.get(message.id)
-      if (!waiter) return
-      pending.delete(message.id); clearTimeout(waiter.timer)
-      if (message.error) waiter.reject(new Error(message.error.message)); else waiter.resolve(message.result)
-    })
-    const send = (method, params = {}) => new Promise((resolve, reject) => {
-      const next = ++id
-      const timer = setTimeout(() => { pending.delete(next); reject(new Error(`browser command timed out: ${method}`)) }, 15000)
-      pending.set(next, { resolve, reject, timer }); socket.send(JSON.stringify({ id: next, method, params }))
-    })
-    const evaluate = async (expression) => {
-      const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
-      if (result.exceptionDetails) throw new Error(result.exceptionDetails.text)
-      return result.result.value
-    }
-    await send('Page.enable')
-    if (process.env.DSH_TEST_LANGUAGE) {
-      const version = await send('Browser.getVersion')
-      await send('Network.setUserAgentOverride', { userAgent: version.userAgent, acceptLanguage: process.env.DSH_TEST_LANGUAGE })
-    }
-    await send('Page.navigate', { url: launchUrl })
+  await withTestBrowser(launchUrl, temp, async ({ send, evaluate }) => {
     const openGithubSettings = async () => {
       for (let i = 0; i < 300; i++) {
         const action = await evaluate(`(() => {
@@ -142,5 +102,5 @@ export async function verifyBrowser(launchUrl, temp) {
       assert.ok(language.toLowerCase().startsWith(process.env.DSH_TEST_LANGUAGE.toLowerCase()), 'browser language override must apply')
     }
     console.log('Chrome: GitHub settings and connection controls rendered.')
-  } finally { socket?.close(); await chrome.close() }
+  })
 }

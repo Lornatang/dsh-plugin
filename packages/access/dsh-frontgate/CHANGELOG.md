@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.22 - 2026-12-20
+
+- Refresh the Cordis and Schemastery lockfile and verify login, logout and WebSocket forwarding on DSH 0.3.0-rc.4.
+
 ## 0.1.21 - 2026-12-15
 
 - Update the DSH and Cordis build dependencies for DeepSeek Harness 0.3.0-rc.2.

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.23] - 2026-12-20
+
+- Align the skill catalog with Codex Security 0.14.1. Add encryption inventory and migration planning, plus a user-only container optimization workflow requiring a compatible external CLI.
+- Reuse native filesystem bindings across reads and exports while checking each path and handle separately. Reuse the digest buffer for large files.
+- Verify Standard and Deep artifacts with the 0.14.1 reference validator and test the bundle on DSH 0.3.0-rc.4.
+
 ## [0.1.22] - 2026-12-15
 
 - Track OpenAI Codex Security 0.13.0: record `scan.review.deferredCount` in new manifests, surface positive deferred counts in reports and SARIF notifications, and keep older manifests without the count readable.

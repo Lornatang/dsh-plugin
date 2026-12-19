@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.19 - 2026-12-20
+
+- Update the MCP SDK to 1.32.3 and keyring to 2.1.3. Verify sign-in controls and credential storage on DSH 0.3.0-rc.4.
+
 ## 0.1.18 - 2026-12-17
 
 - Handle DeepSeek Harness onboarding notices during the GitHub browser authorization test.

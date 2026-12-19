@@ -1,42 +1,29 @@
 import assert from 'node:assert/strict'
-import { execFile, spawn } from 'node:child_process'
+import { createDshTest, packBundle, stopServer } from '../../../../.github/dsh-test.mjs'
 import { createHash } from 'node:crypto'
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { startMockMcp } from '../tests/mock-mcp.mjs'
 import { startMockServer } from '../tests/mock-server.mjs'
 import { verifyBrowser } from './browser-smoke.mjs'
 
-const run = promisify(execFile)
-const runNpm = (args, options) => process.env.npm_execpath
-  ? run(process.execPath, [process.env.npm_execpath, ...args], options)
-  : run('npm', args, options)
-function packInfo(text) {
-  const output = JSON.parse(text)
-  const packed = Array.isArray(output) ? output[0] : Object.values(output)[0]
-  assert.ok(packed?.filename, 'npm pack did not return a package')
-  return packed
-}
 const root = fileURLToPath(new URL('..', import.meta.url))
 const temp = await mkdtemp(join(tmpdir(), 'atlassian-dsh-integration-'))
 const home = join(temp, 'home')
 const dshHome = join(temp, 'dsh-home')
-const dsh = process.env.DSH_TEST_BINARY || 'dsh'
 const env = { ...process.env, HOME: home, DSH_HOME: dshHome }
-delete env.DSH_PROFILE
+const dsh = createDshTest(temp, env)
 const serverMode = process.env.DSH_TEST_MODE === 'server'
 const mock = serverMode ? await startMockServer() : await startMockMcp()
 let server
 let output = ''
 try {
   await mkdir(home, { recursive: true })
-  const version = (await run(dsh, ['--version'], { env, timeout: 30000 })).stdout.trim()
-  assert.ok(version, 'DSH did not report its version')
-  await run(dsh, ['--profile', 'bridge-test', '--from-default-profile', 'web', '--dump-config'], { env, cwd: temp, timeout: 60000, maxBuffer: 1024 * 1024 })
+  const version = await dsh.version()
+  await dsh.run(['--profile', 'bridge-test', '--from-default-profile', 'web', '--dump-config'], 60000)
   const profile = join(dshHome, 'profiles', 'bridge-test')
   const expected = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
   const previous = process.env.DSH_TEST_UPGRADE_FROM
@@ -46,22 +33,14 @@ try {
     : `    url: '${mock.url}'\n    redirectPort: 0\n    autoOpenBrowser: false\n`
   const patch = `# existing profile settings\n- id: atlassian\n  config:\n    serverName: atlassian-test\n${modeConfig}    board:\n      jql: ''\n      limit: 10\n      timeoutMs: 5000\n      promptTemplate: ''\n`
   if (previous) {
-    let oldSpec = previous
-    if (previous === 'legacy-fixture') {
-      const packed = packInfo((await runNpm(['pack', '--ignore-scripts', '--json', '--pack-destination', temp, join(root, 'tests', 'fixtures', 'legacy-plugin')], { cwd: root, env, timeout: 30000 })).stdout)
-      oldSpec = join(temp, packed.filename)
-    }
-    await run(dsh, ['plugin', '--profile', 'bridge-test', 'add', oldSpec, '--registry=https://registry.npmjs.org/'], { env, cwd: temp, timeout: 240000, maxBuffer: 1024 * 1024 })
+    const oldSpec = previous === 'legacy-fixture'
+      ? await packBundle(root, temp, join(root, 'tests', 'fixtures', 'legacy-plugin')) : previous
+    await dsh.add('bridge-test', oldSpec)
     await writeFile(join(profile, 'cordis.patch.yml'), patch)
   }
-  let packageSpec = process.env.DSH_TEST_PACKAGE
-  if (!packageSpec) {
-    const packed = packInfo((await runNpm(['pack', '--ignore-scripts', '--json', '--pack-destination', temp], { cwd: root, env, timeout: 30000 })).stdout)
-    packageSpec = join(temp, packed.filename)
-  }
-  await run(dsh, ['plugin', '--profile', 'bridge-test', 'add', packageSpec, '--registry=https://registry.npmjs.org/'], { env, cwd: temp, timeout: 240000, maxBuffer: 1024 * 1024 })
+  await dsh.add('bridge-test', process.env.DSH_TEST_PACKAGE || await packBundle(root, temp))
   if (previous) {
-    await run(dsh, ['plugin', '--profile', 'bridge-test', 'remove', previousName], { env, cwd: temp, timeout: 240000, maxBuffer: 1024 * 1024 })
+    await dsh.run(['plugin', '--profile', 'bridge-test', 'remove', previousName])
     assert.equal(await readFile(join(profile, 'cordis.patch.yml'), 'utf8'), patch, 'migration must preserve profile settings')
   } else await writeFile(join(profile, 'cordis.patch.yml'), patch)
   const profilePackage = JSON.parse(await readFile(join(profile, 'package.json'), 'utf8'))
@@ -76,7 +55,7 @@ try {
     await mkdir(dataDir, { recursive: true, mode: 0o700 })
     await writeFile(join(dataDir, `atlassian-bridge-atlassian-test-${digest}.json`), JSON.stringify({ version: 1, serverCredentials: { jira: { username: 'jira-user', secret: 'jira-password' }, confluence: { secret: 'confluence-token' } } }), { mode: 0o600 })
   }
-  server = spawn(dsh, ['--profile', 'bridge-test', '--no-open', '--port', '0'], { env, cwd: temp, stdio: ['ignore', 'pipe', 'pipe'] })
+  server = dsh.start(['--profile', 'bridge-test'])
   server.stdout.on('data', (chunk) => { output += chunk })
   server.stderr.on('data', (chunk) => { output += chunk })
   let launch
@@ -163,12 +142,7 @@ try {
   if (diagnostics.length) process.stderr.write(diagnostics.join('\n') + '\n')
   throw error
 } finally {
-  if (server && server.exitCode === null && server.signalCode === null) {
-    const exited = new Promise((resolve) => server.once('exit', resolve))
-    server.kill('SIGTERM')
-    await Promise.race([exited, delay(5000)])
-    if (server.exitCode === null && server.signalCode === null) { server.kill('SIGKILL'); await exited }
-  }
+  await stopServer(server)
   await mock.close()
   await rm(temp, { recursive: true, force: true, maxRetries: 3 })
 }
