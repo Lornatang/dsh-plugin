@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-codex-security` adds a reproducible security review workflow to a dsh profile. It registers 33 `codex_security_*` host tools, 22 bundled skills, and a Codex Security section in the Web GUI that lists scans, findings, coverage, and exports. The `add` command inserts one patch row into the profile and `remove` takes it out. The bundle records and validates agent reviews and can coordinate independent Deep workers. It never executes target code, and completed scans seal immutable artifacts under the profile data directory.
+Codex Security adds a reproducible security review workflow to a dsh profile. It registers 33 `codex_security_*` host tools, 22 bundled skills, and a Codex Security section in the Web GUI that lists scans, findings, coverage, and exports. The `add` command inserts one patch row into the profile and `remove` takes it out. The bundle records and validates agent reviews and can coordinate independent Deep workers. It never executes target code, and completed scans seal immutable artifacts under the profile data directory.
 
 ## Table of Contents
 

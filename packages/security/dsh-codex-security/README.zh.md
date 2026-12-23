@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概要
 
-`dsh-codex-security` 为 dsh profile 增加一套可复现的安全审查流程。它注册 33 个 `codex_security_*` host 工具、22 个内置技能，以及 Web GUI 中的 Codex Security 区块，用于查看扫描、发现、覆盖情况与导出结果。`add` 命令向 profile 插入一条 patch 行，`remove` 命令将其移除。本包记录并校验 agent 提交的审查内容，也可自动协调相互独立的 Deep worker；它不执行目标代码，完成的扫描会在 profile 数据目录下封存不可变产物。
+Codex Security 为 dsh profile 增加一套可复现的安全审查流程。它注册 33 个 `codex_security_*` host 工具、22 个内置技能，以及 Web GUI 中的 Codex Security 区块，用于查看扫描、发现、覆盖情况与导出结果。`add` 命令向 profile 插入一条 patch 行，`remove` 命令将其移除。本包记录并校验 agent 提交的审查内容，也可自动协调相互独立的 Deep worker；它不执行目标代码，完成的扫描会在 profile 数据目录下封存不可变产物。
 
 ## 目录
 
