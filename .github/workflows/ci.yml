@@ -14,24 +14,21 @@ permissions:
 jobs:
   scope:
     runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
-      dsh-version: ${{ steps.dsh.outputs.version }}
+      dsh-version: ${{ steps.select.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 2
       - id: select
+        env:
+          GH_TOKEN: ${{ github.ref == 'refs/heads/main' && github.token || '' }}
         run: node .github/ci-matrix.mjs
-      - id: dsh
-        name: Resolve DSH next version
-        if: contains(fromJSON(steps.select.outputs.matrix).include.*.integration, 'dsh')
-        run: |
-          version=$(npm view @deepseek-ai/dsh@next version)
-          test -n "$version"
-          echo "Testing DSH $version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   test:
     needs: scope
@@ -115,4 +112,5 @@ jobs:
     needs: [scope, test]
     runs-on: ubuntu-24.04
     steps:
-      - run: test '${{ needs.scope.result }}' = success && [[ '${{ needs.test.result }}' =~ ^(success|skipped)$ ]]
+      - name: ${{ needs.scope.outputs.dsh-version && format('Verified DSH next {0}', needs.scope.outputs.dsh-version) || 'Verify CI result' }}
+        run: test '${{ needs.scope.result }}' = success && [[ '${{ needs.test.result }}' =~ ^(success|skipped)$ ]]
