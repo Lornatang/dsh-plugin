@@ -88,7 +88,9 @@ try {
     const type = text => send('Input.insertText', { text })
     const calls = label => output.split('[prediction-fixture] ' + label).length - 1
     const sendDraft = async value => { await focus(); await type(value); await key('Enter') }
-    const setting = "document.querySelector('[data-dsh-prediction-setting] input')"
+    const setting = "document.querySelector('[data-dsh-prediction-setting] button[role=switch]')"
+    const settingState = setting + '?.getAttribute("aria-checked")'
+    const hint = ghost + '?.querySelector("button")'
     const openSettings = async () => waitFor(async () => {
       if (await dismissOnboarding() !== 'none') return false
       const action = await evaluate(`(() => {
@@ -99,7 +101,7 @@ try {
         };
         const panel = document.querySelector('[data-shortcut-modal="settings"]');
         if (panel) {
-          const general = [...panel.querySelectorAll('nav button')].find(node => /^(General|通用设置|通用)$/.test(node.textContent.trim()));
+          const general = [...panel.querySelectorAll('nav button')].find(node => /^(General|常规|通用设置|通用)$/.test(node.textContent.trim()));
           if (general?.getAttribute('aria-current') !== 'true') general?.click();
           return { kind: 'waiting' };
         }
@@ -128,6 +130,7 @@ try {
     await sendDraft('Summarize the project outline.')
     const prediction = await waitFor(() => evaluate(ghost + '?.querySelector("span")?.textContent'), 'the suggested draft')
     assert.equal(prediction, 'Turn the outline into a short project update.')
+    assert.equal(await evaluate(hint + '?.textContent'), 'Tab')
     assert.equal(await evaluate(input + '?.textContent.trim()'), '')
     const beforeAccept = calls('conversation')
     await key('Tab')
@@ -137,6 +140,7 @@ try {
     assert.equal(calls('conversation'), beforeAccept, 'Accepting a prediction must not send it')
     await key('Enter')
     await waitFor(() => evaluate('!!' + ghost), 'a prediction after the next sent draft')
+    assert.equal(await evaluate('!' + hint), true, 'The Tab hint disappears after the first keyboard accept')
     await key('Escape')
     await waitFor(() => evaluate('!' + ghost), 'dismissal')
     assert.equal(await evaluate(input + '?.textContent.trim()'), '')
@@ -155,15 +159,23 @@ try {
     console.log('Desktop composer checks passed.')
 
     await openSettings()
-    assert.equal(await evaluate(setting + '?.checked'), true)
+    assert.equal(await evaluate(`!!${setting}?.closest('[data-slot="settings.general.group.interaction.item"]')`), true)
+    assert.equal(await evaluate(settingState), 'true')
     await evaluate(setting + '.click()')
-    await waitFor(() => evaluate(setting + '?.checked === false'), 'the disabled preference')
+    await waitFor(() => evaluate(settingState + ' === "false"'), 'the disabled preference')
     await send('Page.reload')
     await openSettings()
-    assert.equal(await evaluate(setting + '?.checked'), false, 'The preference must survive a reload')
+    assert.equal(await evaluate(settingState), 'false', 'The preference must survive a reload')
     await evaluate(setting + '.click()')
-    await waitFor(() => evaluate(setting + '?.checked === true'), 'the re-enabled preference')
+    await waitFor(() => evaluate(settingState + ' === "true"'), 'the re-enabled preference')
     console.log('Settings switch and persistence passed.')
+
+    await send('Page.reload')
+    await sendDraft('Suggest another follow-up after reloading.')
+    await waitFor(() => evaluate('!!' + ghost), 'a prediction after reloading')
+    assert.equal(await evaluate('!' + hint), true, 'The hidden Tab hint must survive a reload')
+    await key('Tab')
+    await waitFor(() => evaluate(input + '?.textContent.trim() === ' + JSON.stringify(prediction)), 'Tab accept without a hint')
 
     await send('Network.setUserAgentOverride', {
       userAgent: 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36',
@@ -180,11 +192,12 @@ try {
       button?.click();
       return !!button;
     })()`), 'the mobile Send button')
-    await waitFor(() => evaluate(ghost + '?.querySelector("button")?.textContent.match(/Space|空格/)?.[0]'), 'the mobile Space hint')
+    await waitFor(() => evaluate(hint + '?.textContent.match(/Space|空格/)?.[0]'), 'the mobile Space hint')
+    const beforeMobileAccept = calls('conversation')
     await focus()
     await type(' ')
     await waitFor(() => evaluate(input + '?.textContent.trim() === ' + JSON.stringify(prediction)), 'the mobile draft accepted with Space')
-    assert.equal(calls('conversation'), 5, 'Accepting the mobile prediction must not send it')
+    assert.equal(calls('conversation'), beforeMobileAccept, 'Accepting the mobile prediction must not send it')
     checkedBrowser = true
   })
   assert.ok(checkedBrowser, 'Chrome is required to verify Composer Predictions')

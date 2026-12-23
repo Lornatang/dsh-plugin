@@ -31,13 +31,15 @@ export const styles = `
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 16px;
-    padding-block: 8px;
-    cursor: pointer;
+    gap: 24px;
+    padding-block: 16px;
+    font-size: 14px;
+    line-height: 20px;
   }
-  [data-dsh-prediction-setting] small {
-    display: block;
+  [data-dsh-prediction-setting] > div > [id] {
     margin-top: 4px;
     color: var(--dsw-alias-label-secondary, GrayText);
+    font-size: 12px;
+    line-height: 18px;
   }
 `

@@ -4,13 +4,14 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { predictionKey, predictionPath, type Prediction } from '../shared.js'
-import { setEnabled, syncPreference, useEnabled } from './preferences.js'
+import { dismissTabHint, setEnabled, syncPreference, useEnabled, useTabHintSeen } from './preferences.js'
 import { styles } from './styles.js'
 
 export const name = '@lornatang/dsh-composer-predictions'
@@ -18,7 +19,6 @@ export const inject = ['slots', 'locale']
 const ns = 'composerPredictions'
 
 const en = {
-  group: 'Composer',
   toggle: 'Show predictions',
   description: 'Suggest your next message after a reply.',
   accept: 'Insert suggested draft',
@@ -26,7 +26,6 @@ const en = {
   space: 'Space',
 }
 const zh: typeof en = {
-  group: '输入框',
   toggle: '显示预测',
   description: '回复结束后，为你的下一条消息提供建议。',
   accept: '插入建议草稿',
@@ -67,6 +66,7 @@ async function fetchPrediction(sessionId: string, signal: AbortSignal): Promise<
 function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }: OverlayProps) {
   const enabled = useEnabled()
   const mobile = useMobile()
+  const showShortcutHint = !useTabHintSeen() || mobile
   const ready = useSession((session: SessionSnapshot) => session.openState === 'open' && !session.running && !session.blank
     && !session.removed && !session.subagent && !session.pendingSubmissions.length && !session.awaitingFirstTurn)
   const input: InputState = useInput((value: InputState) => value)
@@ -130,7 +130,10 @@ function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }
       if (action === 'dismiss') {
         dismiss(sessionId, visible.turnSeq)
         setCandidate(null)
-      } else if (action !== 'accept' || !accept()) return
+      } else {
+        if (action !== 'accept' || !accept()) return
+        if (!mobile) dismissTabHint()
+      }
       event.preventDefault()
       event.stopImmediatePropagation()
     }
@@ -155,12 +158,12 @@ function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }
     {visible && anchor && createPortal(
       <div data-dsh-composer-prediction>
         <span aria-live="polite" aria-label={t('suggestion')} title={visible.text}>{visible.text}</span>
-        <button type="button" title={visible.text} aria-label={t('accept')}
+        {showShortcutHint && <button type="button" title={visible.text} aria-label={t('accept')}
           onPointerDown={event => event.preventDefault()}
           onClick={() => {
             const editor = anchor.querySelector<HTMLElement>('[data-composer-input]')
             if (accept()) editor?.focus({ preventScroll: true })
-          }}>{mobile ? t('space') : 'Tab'}</button>
+          }}>{mobile ? t('space') : 'Tab'}</button>}
       </div>,
       anchor,
     )}
@@ -169,10 +172,14 @@ function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }
 
 function ComposerSettings({ t }: Translated) {
   const enabled = useEnabled()
-  return <label data-dsh-prediction-setting>
-    <span><strong>{t('toggle')}</strong><small>{t('description')}</small></span>
-    <input type="checkbox" role="switch" checked={enabled} onChange={event => setEnabled(event.target.checked)} />
-  </label>
+  const descriptionId = React.useId()
+  return <div data-dsh-prediction-setting>
+    <div>
+      <div>{t('toggle')}</div>
+      <div id={descriptionId}>{t('description')}</div>
+    </div>
+    <Switch checked={enabled} onChange={setEnabled} label={t('toggle')} describedBy={descriptionId} />
+  </div>
 }
 
 export function apply(ctx: Context): void {
@@ -190,8 +197,7 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('conversation.input.overlay', () => ctx.slots.register({
     name: 'conversation.input.overlay', id: name, locale: ns,
   }, Overlay))
-  const t = ctx.locale.bind(ns)
-  ctx.slots.inject('settings.general.group', () => ctx.slots.register({
-    name: 'settings.general.group', id: name, order: 35, label: () => t('group'), locale: ns,
+  ctx.slots.inject('settings.general.group.interaction.item', () => ctx.slots.register({
+    name: 'settings.general.group.interaction.item', id: name, order: 10, locale: ns,
   }, ComposerSettings))
 }

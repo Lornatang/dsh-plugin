@@ -13,9 +13,9 @@ var __export = (target, all) => {
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
-    for (let key2 of __getOwnPropNames(from))
-      if (!__hasOwnProp.call(to, key2) && key2 !== except)
-        __defProp(to, key2, { get: () => from[key2], enumerable: !(desc = __getOwnPropDesc(from, key2)) || desc.enumerable });
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
   }
   return to;
 };
@@ -39,6 +39,7 @@ __export(index_exports, {
 module.exports = __toCommonJS(index_exports);
 var React = __toESM(require("react"), 1);
 var import_react_dom = require("react-dom");
+var import_client = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 // src/shared.ts
 var predictionPath = "/plugins/composer-predictions";
@@ -50,16 +51,18 @@ function predictionKey(event, mobile) {
 
 // src/client/preferences.ts
 var import_react = require("react");
-var key = "dsh-composer-predictions:enabled";
+var enabledKey = "dsh-composer-predictions:enabled";
+var tabHintKey = "dsh-composer-predictions:tab-hint-seen";
 var listeners = /* @__PURE__ */ new Set();
-function read() {
+function read(key) {
   try {
-    return localStorage.getItem(key) !== "false";
+    return localStorage.getItem(key);
   } catch {
-    return true;
+    return null;
   }
 }
-var enabled = read();
+var enabled = read(enabledKey) !== "false";
+var tabHintSeen = read(tabHintKey) === "true";
 function notify() {
   for (const listener of listeners) listener();
 }
@@ -70,20 +73,32 @@ function subscribe(listener) {
   };
 }
 function syncPreference(event) {
-  if (event.key !== key && event.key !== null) return;
-  enabled = read();
+  if (event.key !== enabledKey && event.key !== tabHintKey && event.key !== null) return;
+  enabled = read(enabledKey) !== "false";
+  tabHintSeen = read(tabHintKey) === "true";
   notify();
 }
-function setEnabled(value) {
-  enabled = value;
+function save(key, value) {
   try {
     localStorage.setItem(key, String(value));
   } catch {
   }
   notify();
 }
+function setEnabled(value) {
+  enabled = value;
+  save(enabledKey, value);
+}
+function dismissTabHint() {
+  if (tabHintSeen) return;
+  tabHintSeen = true;
+  save(tabHintKey, true);
+}
 function useEnabled() {
   return (0, import_react.useSyncExternalStore)(subscribe, () => enabled);
+}
+function useTabHintSeen() {
+  return (0, import_react.useSyncExternalStore)(subscribe, () => tabHintSeen);
 }
 
 // src/client/styles.ts
@@ -120,14 +135,16 @@ var styles = `
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 16px;
-    padding-block: 8px;
-    cursor: pointer;
+    gap: 24px;
+    padding-block: 16px;
+    font-size: 14px;
+    line-height: 20px;
   }
-  [data-dsh-prediction-setting] small {
-    display: block;
+  [data-dsh-prediction-setting] > div > [id] {
     margin-top: 4px;
     color: var(--dsw-alias-label-secondary, GrayText);
+    font-size: 12px;
+    line-height: 18px;
   }
 `;
 
@@ -136,7 +153,6 @@ var name = "@lornatang/dsh-composer-predictions";
 var inject = ["slots", "locale"];
 var ns = "composerPredictions";
 var en = {
-  group: "Composer",
   toggle: "Show predictions",
   description: "Suggest your next message after a reply.",
   accept: "Insert suggested draft",
@@ -144,7 +160,6 @@ var en = {
   space: "Space"
 };
 var zh = {
-  group: "\u8F93\u5165\u6846",
   toggle: "\u663E\u793A\u9884\u6D4B",
   description: "\u56DE\u590D\u7ED3\u675F\u540E\uFF0C\u4E3A\u4F60\u7684\u4E0B\u4E00\u6761\u6D88\u606F\u63D0\u4F9B\u5EFA\u8BAE\u3002",
   accept: "\u63D2\u5165\u5EFA\u8BAE\u8349\u7A3F",
@@ -170,6 +185,7 @@ async function fetchPrediction(sessionId, signal) {
 function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }) {
   const enabled2 = useEnabled();
   const mobile = useMobile();
+  const showShortcutHint = !useTabHintSeen() || mobile;
   const ready = useSession((session) => session.openState === "open" && !session.running && !session.blank && !session.removed && !session.subagent && !session.pendingSubmissions.length && !session.awaitingFirstTurn);
   const input = useInput((value) => value);
   const latest = React.useRef(input);
@@ -226,7 +242,10 @@ function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }
       if (action === "dismiss") {
         dismiss(sessionId, visible.turnSeq);
         setCandidate(null);
-      } else if (action !== "accept" || !accept()) return;
+      } else {
+        if (action !== "accept" || !accept()) return;
+        if (!mobile) dismissTabHint();
+      }
       event.preventDefault();
       event.stopImmediatePropagation();
     };
@@ -245,7 +264,7 @@ function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }
     };
   }, [accept, mobile, sessionId, visible]);
   return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("span", { ref: marker, hidden: true }), visible && anchor && (0, import_react_dom.createPortal)(
-    /* @__PURE__ */ React.createElement("div", { "data-dsh-composer-prediction": true }, /* @__PURE__ */ React.createElement("span", { "aria-live": "polite", "aria-label": t("suggestion"), title: visible.text }, visible.text), /* @__PURE__ */ React.createElement(
+    /* @__PURE__ */ React.createElement("div", { "data-dsh-composer-prediction": true }, /* @__PURE__ */ React.createElement("span", { "aria-live": "polite", "aria-label": t("suggestion"), title: visible.text }, visible.text), showShortcutHint && /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -264,7 +283,8 @@ function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }
 }
 function ComposerSettings({ t }) {
   const enabled2 = useEnabled();
-  return /* @__PURE__ */ React.createElement("label", { "data-dsh-prediction-setting": true }, /* @__PURE__ */ React.createElement("span", null, /* @__PURE__ */ React.createElement("strong", null, t("toggle")), /* @__PURE__ */ React.createElement("small", null, t("description"))), /* @__PURE__ */ React.createElement("input", { type: "checkbox", role: "switch", checked: enabled2, onChange: (event) => setEnabled(event.target.checked) }));
+  const descriptionId = React.useId();
+  return /* @__PURE__ */ React.createElement("div", { "data-dsh-prediction-setting": true }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", null, t("toggle")), /* @__PURE__ */ React.createElement("div", { id: descriptionId }, t("description"))), /* @__PURE__ */ React.createElement(import_client.Switch, { checked: enabled2, onChange: setEnabled, label: t("toggle"), describedBy: descriptionId }));
 }
 function apply(ctx) {
   ctx.effect(() => ctx.locale.register(ns, { en, zh }));
@@ -283,12 +303,10 @@ function apply(ctx) {
     id: name,
     locale: ns
   }, Overlay));
-  const t = ctx.locale.bind(ns);
-  ctx.slots.inject("settings.general.group", () => ctx.slots.register({
-    name: "settings.general.group",
+  ctx.slots.inject("settings.general.group.interaction.item", () => ctx.slots.register({
+    name: "settings.general.group.interaction.item",
     id: name,
-    order: 35,
-    label: () => t("group"),
+    order: 10,
     locale: ns
   }, ComposerSettings));
 }

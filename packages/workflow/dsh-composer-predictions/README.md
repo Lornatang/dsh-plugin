@@ -1,8 +1,8 @@
 # Composer Predictions for DeepSeek Harness
 
-Get an optional suggestion for your next message after a model reply. The suggestion appears in the empty composer. Press **Tab** on desktop or **Space** on mobile to insert it as an editable draft. You can also tap the shortcut, press **Esc** to dismiss, or simply start typing. You decide when to send the draft.
+Get an optional suggestion for your next message after a model reply. The suggestion appears in the empty composer. Press **Tab** on desktop or **Space** on mobile to insert it as an editable draft. The desktop shortcut hint disappears once you accept a suggestion with Tab. You can tap a visible shortcut, press **Esc** to dismiss, or simply start typing. You decide when to send the draft.
 
-In DSH, open **Settings → General → Composer** to toggle **Show predictions**. The setting defaults to on for the installed browser or desktop client. Predictions work in ordinary interactive DSH sessions with an available model after a completed reply.
+In DSH, open **Settings → General → Interaction and shortcuts** to toggle **Show predictions**. The setting defaults to on for the installed browser or desktop client. Predictions work in ordinary interactive DSH sessions with an available model after a completed reply.
 
 ## Install
 
@@ -11,7 +11,7 @@ Use the Web profile or a DSH desktop profile that hosts the Web client. The plug
 ```sh
 npm ci
 npm pack
-dsh plugin --profile web add ./lornatang-dsh-composer-predictions-0.1.0.tgz
+dsh plugin --profile web add ./lornatang-dsh-composer-predictions-0.1.1.tgz
 ```
 
 Restart the profile after installation.
