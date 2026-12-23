@@ -53,10 +53,11 @@ jobs:
           check-latest: ${{ matrix.integration == 'dsh' }}
           cache: npm
           cache-dependency-path: ${{ matrix.package }}/package-lock.json
-      - name: Test the plugin package
-        run: |
-          source "$GITHUB_WORKSPACE/.github/test-dsh-next.sh"
-          test_package
+      - run: >-
+          npm ci --no-audit --no-fund ${{ endsWith(matrix.package, '/dsh-security-audit') && '--ignore-scripts' || '' }}
+          && npm test && git diff --exit-code -- lib
+      - if: endsWith(matrix.package, '/dsh-frontgate')
+        run: npm run pack:verify
       - name: Test against DSH next
         if: matrix.integration == 'dsh'
         env:
