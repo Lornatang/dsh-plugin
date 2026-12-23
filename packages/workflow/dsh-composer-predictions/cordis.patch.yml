@@ -1,0 +1,3 @@
+- insert:
+    - id: composer-predictions
+      name: '@lornatang/dsh-composer-predictions'

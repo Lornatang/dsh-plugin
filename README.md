@@ -12,6 +12,7 @@ profile.
 | [Codex Security](packages/security/dsh-codex-security) | `@lornatang/dsh-codex-security` |
 | [Security Audit](packages/security/dsh-security-audit) | `@lornatang/dsh-security-audit` |
 | [Caveman](packages/workflow/dsh-caveman) | `@lornatang/dsh-caveman` |
+| [Composer Predictions](packages/workflow/dsh-composer-predictions) | `@lornatang/dsh-composer-predictions` |
 | [Superpowers](packages/workflow/dsh-superpowers) | `@lornatang/dsh-superpowers` |
 
 ## Develop a plugin
@@ -35,9 +36,9 @@ built analyzer before testing session analysis.
 
 ## Test against DSH
 
-Run `npm run test:dsh` from a package directory after building. Set `DSH_TEST_INSTALL_DIR` to the directory containing `node_modules/@deepseek-ai/dsh` and put pnpm on `PATH`. Optionally set `DSH_TEST_VERSION` to require an exact host version. The test installs a locally packed bundle in a temporary profile. Set `CHROME_PATH` for the browser checks in Atlassian and GitHub.
+Run `npm run test:dsh` from a package directory after building. Set `DSH_TEST_INSTALL_DIR` to the directory containing `node_modules/@deepseek-ai/dsh` and put pnpm on `PATH`. Optionally set `DSH_TEST_VERSION` to require an exact host version. The test installs a locally packed bundle in a temporary profile. Set `CHROME_PATH` for the browser checks in Atlassian, GitHub, and Composer Predictions.
 
-CI resolves `@deepseek-ai/dsh@next` once for all seven integration jobs. The current development packages target DSH 0.3.0-rc.4. That host requires Node.js `^24.22.3 || >=26.13.1`. Node.js 22.19 is the separate minimum for package builds and unit tests. Shared test helpers live under `.github/` and stay out of the published bundles.
+CI resolves `@deepseek-ai/dsh@next` once for all eight integration jobs. The current development packages target DSH 0.3.0-rc.4. That host requires Node.js `^24.22.3 || >=26.13.1`. Node.js 22.19 is the separate minimum for package builds and unit tests. Shared test helpers live under `.github/` and stay out of the published bundles.
 
 ## Release a plugin
 

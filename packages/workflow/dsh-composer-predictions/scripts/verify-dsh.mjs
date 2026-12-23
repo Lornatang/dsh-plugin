@@ -1,0 +1,183 @@
+import assert from 'node:assert/strict'
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { dismissKnownOnboarding, withTestBrowser } from '../../../../.github/browser-ui.mjs'
+import { createDshTest, packBundle, stopServer } from '../../../../.github/dsh-test.mjs'
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+const temp = await mkdtemp(join(tmpdir(), 'dsh-composer-predictions-'))
+const env = { ...process.env, HOME: join(temp, 'home'), DSH_HOME: join(temp, 'dsh-home') }
+const dsh = createDshTest(temp, env)
+let server
+let output = ''
+
+async function waitFor(read, message) {
+  const deadline = Date.now() + 45000
+  while (Date.now() < deadline) {
+    const result = await read()
+    if (result) return result
+    if (server?.exitCode !== null) throw new Error('DSH exited while waiting for ' + message)
+    await delay(100)
+  }
+  throw new Error('Timed out waiting for ' + message)
+}
+
+try {
+  await mkdir(env.HOME)
+  const version = await dsh.version()
+  await dsh.add('web', await packBundle(root, temp))
+
+  const llm = createRequire(import.meta.url).resolve('@deepseek-ai/dsh-llm')
+  env.DSH_PREDICTION_TEST_LLM = pathToFileURL(llm).href
+  await copyFile(new URL('../tests/model-fixture.mjs', import.meta.url), join(temp, 'model-fixture.mjs'))
+  const patch = join(temp, 'fixture.yml')
+  await writeFile(patch, `- insert:
+    - id: prediction-model-fixture
+      name: ./model-fixture.mjs
+- id: agent-default-model
+  config:
+    provider: prediction-test
+    model: prediction-test
+- id: ui-settings-models
+  config:
+    credentialOnboarding: false
+`)
+  server = dsh.start(['web', '--patch', patch])
+  for (const stream of [server.stdout, server.stderr]) stream.on('data', data => { output += data })
+  server.once('error', error => { output += error.message })
+  const launch = await waitFor(() => output.match(/https?:\/\/127\.0\.0\.1:\d+\/\?token=[^\s]+/)?.[0], 'the DSH web profile')
+  const unauthenticated = await fetch(new URL('/plugins/composer-predictions?session=unavailable', launch), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10000),
+  })
+  assert.ok([401, 403].includes(unauthenticated.status))
+
+  let checkedBrowser = false
+  await withTestBrowser(launch, temp, async ({ evaluate, send }) => {
+    const input = "document.querySelector('[data-composer-input][contenteditable=true]')"
+    const ghost = "document.querySelector('[data-dsh-composer-prediction]')"
+    const dismissOnboarding = () => evaluate('(' + dismissKnownOnboarding.toString() + ')()')
+    const focus = async () => waitFor(async () => {
+      if (await dismissOnboarding() !== 'none') return false
+      return evaluate('(() => { const input = ' + input + '; input?.focus(); return !!input; })()')
+    }, 'an editable composer')
+    const key = async value => {
+      const code = { Enter: 13, Tab: 9, Escape: 27 }[value]
+      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: value, code: value, windowsVirtualKeyCode: code })
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key: value, code: value, windowsVirtualKeyCode: code })
+    }
+    const type = text => send('Input.insertText', { text })
+    const calls = label => output.split('[prediction-fixture] ' + label).length - 1
+    const sendDraft = async value => { await focus(); await type(value); await key('Enter') }
+    const setting = "document.querySelector('[data-dsh-prediction-setting] input')"
+    const openSettings = async () => waitFor(async () => {
+      if (await dismissOnboarding() !== 'none') return false
+      const action = await evaluate(`(() => {
+        if (${setting}) return { kind: 'ready' };
+        const visible = node => {
+          const r = node.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+        };
+        const panel = document.querySelector('[data-shortcut-modal="settings"]');
+        if (panel) {
+          const general = [...panel.querySelectorAll('nav button')].find(node => /^(General|通用设置|通用)$/.test(node.textContent.trim()));
+          if (general?.getAttribute('aria-current') !== 'true') general?.click();
+          return { kind: 'waiting' };
+        }
+        const owner = [...document.querySelectorAll('button,[role=button],a,[role=menuitem]')].find(node =>
+          visible(node) && /^(Settings|设置)|打开设置/i.test((node.getAttribute('aria-label') || node.textContent).trim()));
+        if (owner) { owner.click(); return { kind: 'waiting' }; }
+        const account = [...document.querySelectorAll('button')].find(node =>
+          visible(node) && /Account menu|账号菜单|账户菜单/i.test(node.getAttribute('aria-label') || ''));
+        if (!account) {
+          const sidebar = [...document.querySelectorAll('button')].find(node =>
+            visible(node) && /打开侧边栏|Open sidebar/i.test(node.getAttribute('aria-label') || ''));
+          sidebar?.click();
+          return { kind: 'waiting' };
+        }
+        if (account.getAttribute('aria-expanded') === 'true') return { kind: 'waiting' };
+        const r = account.getBoundingClientRect();
+        return { kind: 'account', x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      })()`)
+      if (action.kind === 'account') {
+        await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, x: action.x, y: action.y })
+        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, x: action.x, y: action.y })
+      }
+      return action.kind === 'ready'
+    }, 'the Composer settings switch')
+
+    await sendDraft('Summarize the project outline.')
+    const prediction = await waitFor(() => evaluate(ghost + '?.querySelector("span")?.textContent'), 'the suggested draft')
+    assert.equal(prediction, 'Turn the outline into a short project update.')
+    assert.equal(await evaluate(input + '?.textContent.trim()'), '')
+    const beforeAccept = calls('conversation')
+    await key('Tab')
+    await waitFor(() => evaluate(input + '?.textContent.includes(' + JSON.stringify(prediction) + ')'), 'the accepted editable draft')
+    await type(' Include the review date.')
+    await waitFor(() => evaluate(input + '?.textContent.includes("Include the review date.")'), 'editing the draft')
+    assert.equal(calls('conversation'), beforeAccept, 'Accepting a prediction must not send it')
+    await key('Enter')
+    await waitFor(() => evaluate('!!' + ghost), 'a prediction after the next sent draft')
+    await key('Escape')
+    await waitFor(() => evaluate('!' + ghost), 'dismissal')
+    assert.equal(await evaluate(input + '?.textContent.trim()'), '')
+
+    await sendDraft('Please wait for the prediction.')
+    await waitFor(() => calls('predicting') >= 3, 'the delayed prediction request')
+    await type('My own follow-up')
+    await waitFor(() => calls('prediction') >= 3, 'the delayed model prediction')
+    assert.equal(await evaluate('!!' + ghost), false)
+    assert.equal(await evaluate(input + '?.textContent.trim()'), 'My own follow-up')
+
+    await type(' Please skip the prediction.')
+    await key('Enter')
+    await waitFor(() => calls('prediction') >= 4, 'a skipped suggestion from the model')
+    assert.equal(await evaluate('!!' + ghost), false)
+    console.log('Desktop composer checks passed.')
+
+    await openSettings()
+    assert.equal(await evaluate(setting + '?.checked'), true)
+    await evaluate(setting + '.click()')
+    await waitFor(() => evaluate(setting + '?.checked === false'), 'the disabled preference')
+    await send('Page.reload')
+    await openSettings()
+    assert.equal(await evaluate(setting + '?.checked'), false, 'The preference must survive a reload')
+    await evaluate(setting + '.click()')
+    await waitFor(() => evaluate(setting + '?.checked === true'), 'the re-enabled preference')
+    console.log('Settings switch and persistence passed.')
+
+    await send('Network.setUserAgentOverride', {
+      userAgent: 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36',
+    })
+    await send('Emulation.setDeviceMetricsOverride', { mobile: true, width: 390, height: 844, deviceScaleFactor: 2 })
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+    await send('Page.reload')
+    await focus()
+    await type('Suggest a useful follow-up on mobile.')
+    await waitFor(() => evaluate(`(() => {
+      const editor = ${input};
+      const button = [...(editor?.closest('[data-composer-card]')?.querySelectorAll('button[aria-label]') || [])]
+        .find(node => !node.disabled && /^(send|发送)\\b|^发送/i.test(node.getAttribute('aria-label')));
+      button?.click();
+      return !!button;
+    })()`), 'the mobile Send button')
+    await waitFor(() => evaluate(ghost + '?.querySelector("button")?.textContent.match(/Space|空格/)?.[0]'), 'the mobile Space hint')
+    await focus()
+    await type(' ')
+    await waitFor(() => evaluate(input + '?.textContent.trim() === ' + JSON.stringify(prediction)), 'the mobile draft accepted with Space')
+    assert.equal(calls('conversation'), 5, 'Accepting the mobile prediction must not send it')
+    checkedBrowser = true
+  })
+  assert.ok(checkedBrowser, 'Chrome is required to verify Composer Predictions')
+  console.log('DSH ' + version + ': real Chrome confirmed desktop Tab, mobile Space, dismissal, manual typing, skipping, and the saved setting.')
+} catch (error) {
+  const diagnostics = output.split('\n').filter(line => /error|warning|fixture/i.test(line) && !/token|https?:\/\//i.test(line)).slice(-16)
+  if (diagnostics.length) console.error(diagnostics.join('\n'))
+  throw error
+} finally {
+  await stopServer(server)
+  await rm(temp, { recursive: true, force: true, maxRetries: 3 })
+}
