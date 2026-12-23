@@ -19,6 +19,7 @@ jobs:
       contents: read
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
+      macos-packages: ${{ steps.select.outputs.macos-packages }}
       dsh-version: ${{ steps.select.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,28 +53,19 @@ jobs:
           check-latest: ${{ matrix.integration == 'dsh' }}
           cache: npm
           cache-dependency-path: ${{ matrix.package }}/package-lock.json
-      - run: >-
-          npm ci --no-audit --no-fund ${{ endsWith(matrix.package, '/dsh-security-audit') && '--ignore-scripts' || '' }}
-          && npm test && git diff --exit-code -- lib
-      - if: endsWith(matrix.package, '/dsh-frontgate')
-        run: npm run pack:verify
+      - name: Test the plugin package
+        run: |
+          source "$GITHUB_WORKSPACE/.github/test-dsh-next.sh"
+          test_package
       - name: Test against DSH next
         if: matrix.integration == 'dsh'
         env:
           DSH_TEST_VERSION: ${{ needs.scope.outputs.dsh-version }}
           DSH_TEST_INSTALL_DIR: ${{ runner.temp }}/dsh
-          CHROME_PATH: /usr/bin/google-chrome
         run: |
-          npm install --prefix "$RUNNER_TEMP/pnpm" --no-audit --no-fund pnpm@12.16.1
-          export PATH="$RUNNER_TEMP/pnpm/node_modules/.bin:$PATH"
-          npm install --prefix "$DSH_TEST_INSTALL_DIR" --ignore-scripts --no-audit --no-fund "@deepseek-ai/dsh@$DSH_TEST_VERSION"
-          if [[ "$PWD" == */dsh-atlassian ]]; then
-            npm run test:dsh
-            DSH_TEST_MODE=server DSH_TEST_UPGRADE_FROM=legacy-fixture DSH_TEST_LANGUAGE=en-US npm run test:dsh
-            DSH_TEST_MODE=server DSH_TEST_LANGUAGE=zh-CN npm run test:dsh
-          else
-            DSH_TEST_LANGUAGE=zh-CN npm run test:dsh
-          fi
+          source "$GITHUB_WORKSPACE/.github/test-dsh-next.sh"
+          install_dsh_next
+          test_dsh_next
       - if: matrix.cavemanNative
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -106,11 +98,52 @@ jobs:
       - if: matrix.node == '24' && runner.os == 'Linux'
         run: npm audit --package-lock-only --audit-level=high
 
+  macos:
+    name: DSH next / macOS ARM64 / Node 24
+    needs: scope
+    if: needs.scope.outputs.macos-packages != '[]'
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          check-latest: true
+          cache: npm
+          cache-dependency-path: packages/*/*/package-lock.json
+      - name: Test plugin packages and DSH next on macOS
+        env:
+          PACKAGES: ${{ needs.scope.outputs.macos-packages }}
+          DSH_TEST_VERSION: ${{ needs.scope.outputs.dsh-version }}
+          DSH_TEST_INSTALL_DIR: ${{ runner.temp }}/dsh
+        run: |
+          source "$GITHUB_WORKSPACE/.github/test-dsh-next.sh"
+          install_dsh_next
+          packages=$(jq -r '.[]' <<< "$PACKAGES")
+          failed=0
+          while IFS= read -r package; do
+            echo "::group::$package"
+            if (cd "$package" && test_package && test_dsh_next) </dev/null; then
+              echo "Passed DSH next: $package"
+            else
+              echo "::error::Plugin checks failed for $package"
+              failed=1
+            fi
+            echo '::endgroup::'
+          done <<< "$packages"
+          exit "$failed"
+
   result:
     name: CI result
     if: always()
-    needs: [scope, test]
+    needs: [scope, test, macos]
     runs-on: ubuntu-24.04
     steps:
-      - name: ${{ needs.scope.outputs.dsh-version && format('Verified DSH next {0}', needs.scope.outputs.dsh-version) || 'Verify CI result' }}
-        run: test '${{ needs.scope.result }}' = success && [[ '${{ needs.test.result }}' =~ ^(success|skipped)$ ]]
+      - name: ${{ needs.scope.outputs.dsh-version && format('Verified DSH next on Linux and macOS {0}', needs.scope.outputs.dsh-version) || 'Verify CI result' }}
+        run: |
+          test '${{ needs.scope.result }}' = success
+          [[ '${{ needs.test.result }}' =~ ^(success|skipped)$ ]]
+          [[ '${{ needs.macos.result }}' =~ ^(success|skipped)$ ]]

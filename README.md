@@ -40,4 +40,6 @@ built analyzer before testing session analysis.
 
 Run `npm run test:dsh` from a package directory after building. Set `DSH_TEST_INSTALL_DIR` to the directory containing `node_modules/@deepseek-ai/dsh` and put pnpm on `PATH`. Optionally set `DSH_TEST_VERSION` to require an exact host version. The test installs a locally packed bundle in a temporary profile. Set `CHROME_PATH` for the browser checks in Atlassian, GitHub, and Composer Predictions.
 
-Scheduled and manually triggered CI runs test all eight plugins against one resolved version of `@deepseek-ai/dsh@next`. Push and pull request runs select the affected packages. The development dependencies target DSH 0.3.0-rc.4, whose npm CLI requires Node.js `^24.22.3 || >=26.13.1`. The package build and unit-test minimum is Node.js 22.19. Shared test helpers live under `.github/` and stay out of the published bundles.
+CI tests DSH Web on Linux and macOS ARM64 against the same resolved version of `@deepseek-ai/dsh@next`. A new `next` version triggers all eight plugins on a `main` push or scheduled check. Otherwise, pushes and pull requests test the affected packages. Manual runs test all eight. Selected packages also have Windows or macOS Intel package checks.
+
+The development dependencies target DSH 0.3.0-rc.4, whose npm CLI requires Node.js `^24.22.3 || >=26.13.1`. The package build and unit-test minimum is Node.js 22.19. Shared test helpers live under `.github/` and stay out of the published bundles.

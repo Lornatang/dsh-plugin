@@ -4,7 +4,7 @@ import { basename, dirname } from 'node:path'
 
 const linux = 'ubuntu-24.04'
 const minimum = '22.19.0'
-const baselineStep = 'Verified DSH next '
+const baselineStep = 'Verified DSH next on Linux and macOS '
 const git = args => execFileSync('git', args, { encoding: 'utf8' })
 const packages = git(['ls-files', '-z', '--', 'packages/*/*/package.json']).split('\0')
   .filter(file => /^packages\/[^/]+\/[^/]+\/package\.json$/u.test(file)).map(dirname)
@@ -62,7 +62,7 @@ const windows = [[minimum, 'windows-latest'], ['24', 'windows-latest']]
 const additional = {
   'dsh-frontgate': windows,
   'dsh-atlassian': [['24', 'windows-2025']],
-  'dsh-codex-security': ['windows-2025', 'macos-26', 'macos-15-intel'].map(os => ['24', os]),
+  'dsh-codex-security': ['windows-2025', 'macos-15-intel'].map(os => ['24', os]),
   'dsh-security-audit': windows,
 }
 const affectedPackages = new Set(affected())
@@ -83,4 +83,10 @@ const include = packages.flatMap(pkg => {
   const extra = [[minimum, linux], ...(additional[name] ?? [])]
   return [{ ...primary, cavemanNative: name === 'dsh-caveman' }, ...extra.map(([node, os]) => ({ package: pkg, node, os }))]
 })
-appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify({ include })}\nversion=${version}\n`)
+const macosPackages = runAll ? packages : [...affectedPackages]
+appendFileSync(process.env.GITHUB_OUTPUT, [
+  `matrix=${JSON.stringify({ include })}`,
+  `macos-packages=${JSON.stringify(macosPackages)}`,
+  `version=${version}`,
+  '',
+].join('\n'))
