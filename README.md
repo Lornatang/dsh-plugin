@@ -41,24 +41,3 @@ built analyzer before testing session analysis.
 Run `npm run test:dsh` from a package directory after building. Set `DSH_TEST_INSTALL_DIR` to the directory containing `node_modules/@deepseek-ai/dsh` and put pnpm on `PATH`. Optionally set `DSH_TEST_VERSION` to require an exact host version. The test installs a locally packed bundle in a temporary profile. Set `CHROME_PATH` for the browser checks in Atlassian, GitHub, and Composer Predictions.
 
 Scheduled and manually triggered CI runs test all eight plugins against one resolved version of `@deepseek-ai/dsh@next`. Push and pull request runs select the affected packages. The development dependencies target DSH 0.3.0-rc.4, whose npm CLI requires Node.js `^24.22.3 || >=26.13.1`. The package build and unit-test minimum is Node.js 22.19. Shared test helpers live under `.github/` and stay out of the published bundles.
-
-## Release a plugin
-
-1. Update the plugin's version in its `package.json` and `package-lock.json`,
-   and update its changelog.
-2. After the change reaches `main`, push a tag using `<plugin>-v<version>`,
-   for example `dsh-github-v0.1.16`.
-3. The release workflow tests and packs that plugin, then attaches its npm
-   tarball to the corresponding [GitHub Release](https://github.com/Lornatang/dsh-plugin/releases).
-   Caveman releases also build all six analyzer binaries and package their
-   checksums.
-
-To enable npm publishing, configure `Lornatang/dsh-plugin` and `release.yml` as the
-trusted publisher for each npm package, allow direct `npm publish`, and set the
-repository's `PUBLISH_TO_NPM` variable to `true`. A new binding must complete its
-first successful publish within two days. Stable releases use `latest` and
-prereleases use `next`. [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/#trusted-publisher-configuration-expiry)
-
-If a GitHub Release already exists and its version is still unpublished on npm,
-run the **Release plugin** workflow on `main` with the existing release tag.
-The workflow publishes the tarball attached to that release.
