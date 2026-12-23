@@ -1,20 +1,41 @@
 # Composer Predictions for DeepSeek Harness
 
+English | [中文](README.zh.md)
+
 Get an optional suggestion for your next message after a model reply. The suggestion appears in the empty composer. Press **Tab** on desktop or **Space** on mobile to insert it as an editable draft. The desktop shortcut hint disappears once you accept a suggestion with Tab. You can tap a visible shortcut, press **Esc** to dismiss, or simply start typing. You decide when to send the draft.
 
 In DSH, open **Settings → General → Interaction and shortcuts** to toggle **Show predictions**. The setting defaults to on for the installed browser or desktop client. Predictions work in ordinary interactive DSH sessions with an available model after a completed reply.
 
 ## Install
 
-Use the Web profile or a DSH desktop profile that hosts the Web client. The plugin was verified on DSH 0.3.0-rc.4.
+Verified on DSH 0.3.0-rc.4.
+
+### From npm
+
+For DSH Desktop, open the app once to initialize its profile, quit it fully, and run the bundled `dsh` command. Reopen Desktop after installation. [Desktop plugin commands](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/README.md#bundled-command-runtime)
+
+```sh
+dsh plugin --profile desktop add @lornatang/dsh-composer-predictions
+```
+
+For DSH Web, run the following command and restart the Web host.
+
+```sh
+dsh plugin --profile web add @lornatang/dsh-composer-predictions
+```
+
+Append `@<version>` to the package name to install a specific version.
+
+### From a tarball
+
+Download the plugin tarball from [GitHub Releases](https://github.com/Lornatang/dsh-plugin/releases?q=dsh-composer-predictions&expanded=true), or build it from this package directory.
 
 ```sh
 npm ci
 npm pack
-dsh plugin --profile web add ./lornatang-dsh-composer-predictions-0.1.1.tgz
 ```
 
-Restart the profile after installation.
+Use the tarball's path in place of the package name in the command for your profile.
 
 ## Model and context
 

@@ -1,8 +1,10 @@
 # DeepSeek Harness plugins
 
 This repository contains independently installable DeepSeek Harness bundles.
-Install a bundle with `dsh plugin --profile web add <package>` and restart that
-profile.
+For DSH Web, run `dsh plugin --profile web add <package>` and restart the Web host.
+For DSH Desktop, open the app once to initialize its profile, quit it fully, then run
+`dsh plugin --profile desktop add <package>` with the Desktop-bundled command and reopen the app.
+[Desktop plugin commands](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/README.md#bundled-command-runtime)
 
 | Plugin | npm package |
 | --- | --- |
