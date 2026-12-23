@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- Restore the same gray suggestion when an accepted draft is cleared before sending, so it can be accepted again.
+
 ## 0.1.1
 
 - Move Show predictions to General settings under Interaction and shortcuts and use the native DSH switch.

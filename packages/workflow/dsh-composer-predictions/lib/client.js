@@ -196,7 +196,10 @@ function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }
   React.useLayoutEffect(() => {
     latest.current = input;
     if (!canInsert(input)) request.current?.abort();
-    if (candidate?.sessionId === sessionId && (!canInsert(input) || input.draftRev !== candidate.draftRev)) {
+    if (candidate?.sessionId !== sessionId) return;
+    if (candidate.accepted) {
+      if (input.phase === "sending" || input.phase === "submitting" || input.queue.length) setCandidate(null);
+    } else if (!canInsert(input) || input.draftRev !== candidate.draftRev) {
       dismiss(sessionId, candidate.turnSeq);
       setCandidate(null);
     }
@@ -213,7 +216,7 @@ function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }
         dismiss(sessionId, prediction.turnSeq);
         return;
       }
-      setCandidate({ ...prediction, sessionId, draftRev });
+      setCandidate({ ...prediction, sessionId, draftRev, accepted: false });
     }).catch(() => {
     });
     return () => {
@@ -221,15 +224,15 @@ function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }
       if (request.current === controller) request.current = null;
     };
   }, [enabled2, ready, sessionId]);
-  const visible = enabled2 && ready && canInsert(input) && candidate?.sessionId === sessionId && input.draftRev === candidate.draftRev ? candidate : null;
+  const visible = enabled2 && ready && canInsert(input) && candidate?.sessionId === sessionId && (candidate.accepted || input.draftRev === candidate.draftRev) ? candidate : null;
   const accept = React.useCallback(() => {
     if (!visible || !canInsert(latest.current)) return false;
     const span = inputActions.captureInsertion();
-    if (span.draftRev !== visible.draftRev || !inputActions.insertText(visible.text, span)) return false;
+    if (span.draftRev !== input.draftRev || !inputActions.insertText(visible.text, span)) return false;
     dismiss(sessionId, visible.turnSeq);
-    setCandidate(null);
+    if (!visible.accepted) setCandidate({ ...visible, accepted: true });
     return true;
-  }, [inputActions, sessionId, visible]);
+  }, [input.draftRev, inputActions, sessionId, visible]);
   React.useLayoutEffect(() => {
     if (!visible) return;
     const card = marker.current?.closest("[data-composer-card]");

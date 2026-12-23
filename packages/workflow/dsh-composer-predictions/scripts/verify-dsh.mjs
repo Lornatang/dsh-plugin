@@ -81,7 +81,7 @@ try {
       }
     }
     const key = async value => {
-      const code = { Enter: 13, Tab: 9, Escape: 27 }[value]
+      const code = { Enter: 13, Tab: 9, Escape: 27, Backspace: 8 }[value]
       await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: value, code: value, windowsVirtualKeyCode: code })
       await send('Input.dispatchKeyEvent', { type: 'keyUp', key: value, code: value, windowsVirtualKeyCode: code })
     }
@@ -133,10 +133,21 @@ try {
     assert.equal(await evaluate(hint + '?.textContent'), 'Tab')
     assert.equal(await evaluate(input + '?.textContent.trim()'), '')
     const beforeAccept = calls('conversation')
+    const beforeRestore = calls('prediction')
     await key('Tab')
     await waitFor(() => evaluate(input + '?.textContent.includes(' + JSON.stringify(prediction) + ')'), 'the accepted editable draft')
     await type(' Include the review date.')
     await waitFor(() => evaluate(input + '?.textContent.includes("Include the review date.")'), 'editing the draft')
+    const selectAll = { key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: process.platform === 'darwin' ? 4 : 2 }
+    await send('Input.dispatchKeyEvent', { ...selectAll, type: 'rawKeyDown', commands: ['SelectAll'] })
+    await send('Input.dispatchKeyEvent', { ...selectAll, type: 'keyUp' })
+    await key('Backspace')
+    await waitFor(() => evaluate(input + '?.textContent.trim() === ""'), 'the cleared draft')
+    await waitFor(() => evaluate(ghost + '?.querySelector("span")?.textContent === ' + JSON.stringify(prediction)), 'the original prediction restored after clearing the draft')
+    assert.equal(await evaluate('!' + hint), true, 'Restoring a prediction does not restore the first-use Tab hint')
+    assert.equal(calls('prediction'), beforeRestore, 'Restoring a prediction reuses the original suggestion')
+    await key('Tab')
+    await waitFor(() => evaluate(input + '?.textContent.trim() === ' + JSON.stringify(prediction)), 'the restored prediction accepted again')
     assert.equal(calls('conversation'), beforeAccept, 'Accepting a prediction must not send it')
     await key('Enter')
     await waitFor(() => evaluate('!!' + ghost), 'a prediction after the next sent draft')

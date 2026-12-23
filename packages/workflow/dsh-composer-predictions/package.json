@@ -1,6 +1,6 @@
 {
   "name": "@lornatang/dsh-composer-predictions",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Suggest an editable next message after a DeepSeek Harness reply.",
   "type": "module",
   "license": "Apache-2.0",
