@@ -8,7 +8,7 @@ const { outputFiles } = await build({
   format: 'cjs',
   platform: 'browser',
   target: 'es2022',
-  external: ['react', 'react-dom', '@deepseek-ai/dsh-client-ui-primitives/client'],
+  external: ['react', 'react-dom'],
   write: false,
 })
 await writeFile(new URL('../lib/client.js', import.meta.url),

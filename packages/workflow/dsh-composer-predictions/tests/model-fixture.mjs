@@ -23,11 +23,16 @@ class ModelFixture extends LlmAdapter {
       assert.equal(transcript.at(-1).text, reply)
       assert.equal(transcript.at(-1).role, 'assistant')
       assert.equal(options.tools, undefined)
-      assert.equal(options.maxTokens, 192)
+      assert.equal(options.maxTokens, 512)
       const human = transcript.findLast(message => message.role === 'user')
       assert.ok(human?.text)
       console.log('[prediction-fixture] predicting')
-      if (human.text.includes('wait for the prediction')) await delay(900, undefined, { signal: options.signal })
+      if (human.text.includes('wait for the prediction')) {
+        try { await delay(900, undefined, { signal: options.signal }) } catch (error) {
+          if (options.signal?.aborted) console.log('[prediction-fixture] cancelled')
+          throw error
+        }
+      }
       value = JSON.stringify({ suggestion: human.text.includes('skip the prediction') ? null : draft })
       console.log('[prediction-fixture] prediction')
     } else if (options.purpose === undefined) {

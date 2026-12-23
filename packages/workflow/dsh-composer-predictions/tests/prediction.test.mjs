@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { parseSuggestion, predictionInput } from '../lib/prediction.js'
 import { predictionKey } from '../lib/shared.js'
@@ -66,4 +67,9 @@ test('handles Tab, mobile Space and Escape without claiming IME or modified shor
   assert.equal(predictionKey(key('Escape'), false), 'dismiss')
   assert.equal(predictionKey(key('Tab', { shiftKey: true }), false), undefined)
   assert.equal(predictionKey(key(' ', { isComposing: true }), true), undefined)
+})
+
+test('keeps the client bundle independent of host UI primitives', async () => {
+  const client = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(client, /@deepseek-ai\/dsh-client-ui-primitives/u)
 })

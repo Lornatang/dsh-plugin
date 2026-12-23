@@ -1,9 +1,12 @@
 export const styles = `
-  [data-composer-placeholder]:has(~ [data-dsh-composer-prediction]) { visibility: hidden; }
-  [data-composer-input][data-composer-composing] ~ [data-dsh-composer-prediction] { visibility: hidden; }
+  [data-composer-card]:has([data-dsh-composer-prediction]) [data-composer-placeholder] { visibility: hidden; }
+  [data-composer-card]:has([data-composer-input][data-composer-composing]) [data-dsh-composer-prediction] { visibility: hidden; }
   [data-dsh-composer-prediction] {
     position: absolute;
-    inset: 3px 8px auto 14px;
+    top: 11px;
+    left: 14px;
+    right: 12px;
+    z-index: 1;
     display: flex;
     align-items: baseline;
     gap: 8px;
@@ -27,6 +30,36 @@ export const styles = `
     font: inherit;
     font-size: 0.75em;
   }
+  [data-dsh-prediction-switch] {
+    box-sizing: border-box;
+    position: relative;
+    flex: 0 0 auto;
+    width: 36px;
+    height: 20px;
+    padding: 2px;
+    border: 0;
+    border-radius: 999px;
+    corner-shape: round;
+    background: var(--dsw-alias-border-l3);
+    cursor: pointer;
+  }
+  [data-dsh-prediction-switch][aria-checked="true"] { background: var(--dsw-alias-brand-primary); }
+  [data-dsh-prediction-switch]:disabled { cursor: default; opacity: 0.5; }
+  [data-dsh-prediction-switch]:focus-visible {
+    outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+    outline-offset: 2px;
+  }
+  [data-dsh-prediction-switch] > span {
+    display: block;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--dsw-alias-label-primary-foreground);
+    transition: transform 120ms ease;
+  }
+  [data-dsh-prediction-switch][aria-checked="false"] > span { background: var(--dsw-alias-switch-thumb); }
+  [data-dsh-prediction-switch][aria-checked="true"] > span { transform: translateX(16px); }
   [data-dsh-prediction-setting] {
     display: flex;
     justify-content: space-between;

@@ -130,6 +130,20 @@ try {
     await sendDraft('Summarize the project outline.')
     const prediction = await waitFor(() => evaluate(ghost + '?.querySelector("span")?.textContent'), 'the suggested draft')
     assert.equal(prediction, 'Turn the outline into a short project update.')
+    assert.equal(await evaluate(ghost + '?.closest("[data-composer-overlay]") !== null'), true)
+    assert.equal(await evaluate(`getComputedStyle(document.querySelector('[data-composer-placeholder]')).visibility`), 'hidden')
+    const box = await evaluate(`(() => {
+      const ghost = document.querySelector('[data-dsh-composer-prediction]').getBoundingClientRect();
+      const editor = document.querySelector('[data-composer-input]');
+      const input = editor.getBoundingClientRect();
+      const style = getComputedStyle(editor);
+      return { ghostTop: ghost.top, ghostLeft: ghost.left, ghostRight: ghost.right,
+        inputTop: input.top, inputLeft: input.left, inputRight: input.right,
+        paddingTop: parseFloat(style.paddingTop), paddingLeft: parseFloat(style.paddingLeft) };
+    })()`)
+    assert.ok(Math.abs(box.ghostTop - (box.inputTop + box.paddingTop - 1)) <= 2, 'suggestion stays on the input line')
+    assert.ok(Math.abs(box.ghostLeft - (box.inputLeft + box.paddingLeft)) <= 2, 'suggestion aligns with input padding')
+    assert.ok(box.ghostRight <= box.inputRight, 'suggestion stays inside the input text area')
     assert.equal(await evaluate(hint + '?.textContent'), 'Tab')
     assert.equal(await evaluate(input + '?.textContent.trim()'), '')
     const beforeAccept = calls('conversation')
@@ -159,13 +173,13 @@ try {
     await sendDraft('Please wait for the prediction.')
     await waitFor(() => calls('predicting') >= 3, 'the delayed prediction request')
     await type('My own follow-up')
-    await waitFor(() => calls('prediction') >= 3, 'the delayed model prediction')
+    await waitFor(() => calls('cancelled') >= 1, 'cancellation of the abandoned prediction request')
     assert.equal(await evaluate('!!' + ghost), false)
     assert.equal(await evaluate(input + '?.textContent.trim()'), 'My own follow-up')
 
     await type(' Please skip the prediction.')
     await key('Enter')
-    await waitFor(() => calls('prediction') >= 4, 'a skipped suggestion from the model')
+    await waitFor(() => calls('prediction') >= 3, 'a skipped suggestion from the model')
     assert.equal(await evaluate('!!' + ghost), false)
     console.log('Desktop composer checks passed.')
 

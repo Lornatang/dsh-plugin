@@ -38,8 +38,6 @@ __export(index_exports, {
 });
 module.exports = __toCommonJS(index_exports);
 var React = __toESM(require("react"), 1);
-var import_react_dom = require("react-dom");
-var import_client = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 // src/shared.ts
 var predictionPath = "/plugins/composer-predictions";
@@ -103,11 +101,14 @@ function useTabHintSeen() {
 
 // src/client/styles.ts
 var styles = `
-  [data-composer-placeholder]:has(~ [data-dsh-composer-prediction]) { visibility: hidden; }
-  [data-composer-input][data-composer-composing] ~ [data-dsh-composer-prediction] { visibility: hidden; }
+  [data-composer-card]:has([data-dsh-composer-prediction]) [data-composer-placeholder] { visibility: hidden; }
+  [data-composer-card]:has([data-composer-input][data-composer-composing]) [data-dsh-composer-prediction] { visibility: hidden; }
   [data-dsh-composer-prediction] {
     position: absolute;
-    inset: 3px 8px auto 14px;
+    top: 11px;
+    left: 14px;
+    right: 12px;
+    z-index: 1;
     display: flex;
     align-items: baseline;
     gap: 8px;
@@ -131,6 +132,36 @@ var styles = `
     font: inherit;
     font-size: 0.75em;
   }
+  [data-dsh-prediction-switch] {
+    box-sizing: border-box;
+    position: relative;
+    flex: 0 0 auto;
+    width: 36px;
+    height: 20px;
+    padding: 2px;
+    border: 0;
+    border-radius: 999px;
+    corner-shape: round;
+    background: var(--dsw-alias-border-l3);
+    cursor: pointer;
+  }
+  [data-dsh-prediction-switch][aria-checked="true"] { background: var(--dsw-alias-brand-primary); }
+  [data-dsh-prediction-switch]:disabled { cursor: default; opacity: 0.5; }
+  [data-dsh-prediction-switch]:focus-visible {
+    outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+    outline-offset: 2px;
+  }
+  [data-dsh-prediction-switch] > span {
+    display: block;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--dsw-alias-label-primary-foreground);
+    transition: transform 120ms ease;
+  }
+  [data-dsh-prediction-switch][aria-checked="false"] > span { background: var(--dsw-alias-switch-thumb); }
+  [data-dsh-prediction-switch][aria-checked="true"] > span { transform: translateX(16px); }
   [data-dsh-prediction-setting] {
     display: flex;
     justify-content: space-between;
@@ -191,7 +222,6 @@ function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }
   const latest = React.useRef(input);
   const marker = React.useRef(null);
   const [candidate, setCandidate] = React.useState(null);
-  const [anchor, setAnchor] = React.useState(null);
   const request = React.useRef(null);
   React.useLayoutEffect(() => {
     latest.current = input;
@@ -234,12 +264,10 @@ function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }
     return true;
   }, [input.draftRev, inputActions, sessionId, visible]);
   React.useLayoutEffect(() => {
-    if (!visible) return;
-    const card = marker.current?.closest("[data-composer-card]");
+    if (!visible || !marker.current) return;
+    const card = marker.current.closest("[data-composer-card]");
     const editor = card?.querySelector("[data-composer-input]");
-    const placeholder = card?.querySelector("[data-composer-placeholder]");
-    if (!editor?.isContentEditable || !placeholder?.parentElement) return;
-    setAnchor(placeholder.parentElement);
+    if (!editor?.isContentEditable) return;
     const keydown = (event) => {
       const action = predictionKey(event, mobile);
       if (action === "dismiss") {
@@ -263,31 +291,45 @@ function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }
     return () => {
       editor.removeEventListener("keydown", keydown, true);
       editor.removeEventListener("beforeinput", beforeInput, true);
-      setAnchor(null);
     };
   }, [accept, mobile, sessionId, visible]);
-  return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("span", { ref: marker, hidden: true }), visible && anchor && (0, import_react_dom.createPortal)(
-    /* @__PURE__ */ React.createElement("div", { "data-dsh-composer-prediction": true }, /* @__PURE__ */ React.createElement("span", { "aria-live": "polite", "aria-label": t("suggestion"), title: visible.text }, visible.text), showShortcutHint && /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        title: visible.text,
-        "aria-label": t("accept"),
-        onPointerDown: (event) => event.preventDefault(),
-        onClick: () => {
-          const editor = anchor.querySelector("[data-composer-input]");
-          if (accept()) editor?.focus({ preventScroll: true });
+  return visible ? /* @__PURE__ */ React.createElement("div", { ref: marker, "data-dsh-composer-prediction": true }, /* @__PURE__ */ React.createElement("span", { "aria-live": "polite", "aria-label": t("suggestion"), title: visible.text }, visible.text), showShortcutHint && /* @__PURE__ */ React.createElement(
+    "button",
+    {
+      type: "button",
+      title: visible.text,
+      "aria-label": t("accept"),
+      onPointerDown: (event) => event.preventDefault(),
+      onClick: () => {
+        if (accept()) {
+          marker.current?.closest("[data-composer-card]")?.querySelector("[data-composer-input]")?.focus({ preventScroll: true });
         }
-      },
-      mobile ? t("space") : "Tab"
-    )),
-    anchor
-  ));
+      }
+    },
+    mobile ? t("space") : "Tab"
+  )) : null;
+}
+function PredictionSwitch({ checked, onChange, label, describedBy }) {
+  return /* @__PURE__ */ React.createElement(
+    "button",
+    {
+      type: "button",
+      role: "switch",
+      "aria-checked": checked,
+      "aria-label": label,
+      "aria-describedby": describedBy,
+      "data-dsh-prediction-switch": true,
+      onClick: () => {
+        onChange(!checked);
+      }
+    },
+    /* @__PURE__ */ React.createElement("span", null)
+  );
 }
 function ComposerSettings({ t }) {
   const enabled2 = useEnabled();
   const descriptionId = React.useId();
-  return /* @__PURE__ */ React.createElement("div", { "data-dsh-prediction-setting": true }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", null, t("toggle")), /* @__PURE__ */ React.createElement("div", { id: descriptionId }, t("description"))), /* @__PURE__ */ React.createElement(import_client.Switch, { checked: enabled2, onChange: setEnabled, label: t("toggle"), describedBy: descriptionId }));
+  return /* @__PURE__ */ React.createElement("div", { "data-dsh-prediction-setting": true }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", null, t("toggle")), /* @__PURE__ */ React.createElement("div", { id: descriptionId }, t("description"))), /* @__PURE__ */ React.createElement(PredictionSwitch, { checked: enabled2, onChange: setEnabled, label: t("toggle"), describedBy: descriptionId }));
 }
 function apply(ctx) {
   ctx.effect(() => ctx.locale.register(ns, { en, zh }));

@@ -1,10 +1,8 @@
 import * as React from 'react'
-import { createPortal } from 'react-dom'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
@@ -71,9 +69,8 @@ function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }
     && !session.removed && !session.subagent && !session.pendingSubmissions.length && !session.awaitingFirstTurn)
   const input: InputState = useInput((value: InputState) => value)
   const latest = React.useRef(input)
-  const marker = React.useRef<HTMLSpanElement>(null)
+  const marker = React.useRef<HTMLDivElement>(null)
   const [candidate, setCandidate] = React.useState<Candidate | null>(null)
-  const [anchor, setAnchor] = React.useState<HTMLElement | null>(null)
   const request = React.useRef<AbortController | null>(null)
 
   React.useLayoutEffect(() => {
@@ -122,12 +119,10 @@ function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }
   }, [input.draftRev, inputActions, sessionId, visible])
 
   React.useLayoutEffect(() => {
-    if (!visible) return
-    const card = marker.current?.closest('[data-composer-card]')
+    if (!visible || !marker.current) return
+    const card = marker.current.closest('[data-composer-card]')
     const editor = card?.querySelector<HTMLElement>('[data-composer-input]')
-    const placeholder = card?.querySelector<HTMLElement>('[data-composer-placeholder]')
-    if (!editor?.isContentEditable || !placeholder?.parentElement) return
-    setAnchor(placeholder.parentElement)
+    if (!editor?.isContentEditable) return
 
     const keydown = (event: KeyboardEvent) => {
       const action = predictionKey(event, mobile)
@@ -153,25 +148,34 @@ function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }
     return () => {
       editor.removeEventListener('keydown', keydown, true)
       editor.removeEventListener('beforeinput', beforeInput, true)
-      setAnchor(null)
     }
   }, [accept, mobile, sessionId, visible])
 
-  return <>
-    <span ref={marker} hidden />
-    {visible && anchor && createPortal(
-      <div data-dsh-composer-prediction>
-        <span aria-live="polite" aria-label={t('suggestion')} title={visible.text}>{visible.text}</span>
-        {showShortcutHint && <button type="button" title={visible.text} aria-label={t('accept')}
-          onPointerDown={event => event.preventDefault()}
-          onClick={() => {
-            const editor = anchor.querySelector<HTMLElement>('[data-composer-input]')
-            if (accept()) editor?.focus({ preventScroll: true })
-          }}>{mobile ? t('space') : 'Tab'}</button>}
-      </div>,
-      anchor,
-    )}
-  </>
+  return visible ? (
+    <div ref={marker} data-dsh-composer-prediction>
+      <span aria-live="polite" aria-label={t('suggestion')} title={visible.text}>{visible.text}</span>
+      {showShortcutHint && <button type="button" title={visible.text} aria-label={t('accept')}
+        onPointerDown={event => event.preventDefault()}
+        onClick={() => {
+          if (accept()) {
+            marker.current?.closest('[data-composer-card]')?.querySelector<HTMLElement>('[data-composer-input]')
+              ?.focus({ preventScroll: true })
+          }
+        }}>{mobile ? t('space') : 'Tab'}</button>}
+    </div>
+  ) : null
+}
+
+function PredictionSwitch({ checked, onChange, label, describedBy }: {
+  checked: boolean
+  onChange: (next: boolean) => void
+  label: string
+  describedBy: string
+}) {
+  return <button type="button" role="switch" aria-checked={checked} aria-label={label} aria-describedby={describedBy}
+    data-dsh-prediction-switch onClick={() => { onChange(!checked) }}>
+    <span />
+  </button>
 }
 
 function ComposerSettings({ t }: Translated) {
@@ -182,7 +186,7 @@ function ComposerSettings({ t }: Translated) {
       <div>{t('toggle')}</div>
       <div id={descriptionId}>{t('description')}</div>
     </div>
-    <Switch checked={enabled} onChange={setEnabled} label={t('toggle')} describedBy={descriptionId} />
+    <PredictionSwitch checked={enabled} onChange={setEnabled} label={t('toggle')} describedBy={descriptionId} />
   </div>
 }
 
