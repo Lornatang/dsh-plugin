@@ -152,10 +152,6 @@ The client half registers into `settings.section`, `sidebar.panellist` and `main
 
 Indirectly, through the tool registry: once a connection is established the layer registers each Atlassian tool definition, so the tool's name, description and input schema reach the model as part of the request's tool list.
 
-#### KV Cache effect
-
-The tool list is part of the cached request prefix, so activation changes it: a disconnected profile sends no Atlassian tools, and a connected one sends every registered definition. In Cloud mode those definitions come from the remote `tools/list` response, so a catalog change on Atlassian's side changes the prefix at the next connection; the self-hosted set is fixed. The settings section and the board run over HTTP routes and add nothing to the request.
-
 <a id="known-limitations-and-deferred-work"></a>
 ## Known Limitations and Deferred Work
 
@@ -176,7 +172,7 @@ These constraints describe what the layer does not bridge and where a profile ha
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-`npm run build` cleans `lib/`, compiles the host and client trees with `tsc`, then bundles `src/client/index.tsx` into `lib/client.js` with `scripts/bundle-client.mjs`. `npm test` runs that build and then `node --test tests/*.test.mjs`, which includes the Chrome-backed browser suite; `npm run typecheck` runs both `tsc --noEmit` passes. `npm run test:dsh` runs `scripts/verify-dsh.mjs`, which packs the plugin with `npm pack` and drives a real `dsh` binary (default `dsh`, overridable with `DSH_TEST_BINARY`) through profile creation, `plugin add`, the authenticated Web route, a self-hosted connect, a board load and `plugin remove`, then runs the browser check. The environment variables the script reads are `DSH_TEST_BINARY`, `DSH_TEST_MODE=server`, `DSH_TEST_UPGRADE_FROM=legacy-fixture`, `DSH_TEST_LANGUAGE` and `CHROME_PATH`.
+`npm run build` compiles the host and client and bundles `lib/client.js`. `npm run typecheck` checks both TypeScript projects, and `npm test` builds and runs the tests. After building, `npm run test:dsh` installs the tarball in a temporary DSH profile and tests the Cloud MCP bridge by default. Set `DSH_TEST_MODE=server` for the Jira and Confluence REST bridge. Combine it with `DSH_TEST_UPGRADE_FROM=legacy-fixture` to exercise credential migration. Follow the [shared DSH test setup](../../../README.md#test-against-dsh) and set `DSH_TEST_LANGUAGE` if you want a particular browser locale.
 
 `lib/` is committed and CI runs `git diff --exit-code -- lib`, so rebuild and include `lib/` with any source change. The plugin requires Node.js 22.19 or newer (`engines.node`) and `@deepseek-ai/cordis ~4.2.0`. Its `dsh-tools` and `dsh-llm` development dependencies are pinned to `0.3.0-rc.4`. The stored file is `data/atlassian-bridge-<serverName>-<first 12 hex of sha256(identity)>.json` with `version: 1`; changing the identity computation or the file naming orphans saved credentials. `tests/language.test.mjs` scans `README.md`, `CHANGELOG.md`, `NOTICE`, `src/` and `lib/` for CJK characters, so English text belongs in `README.md` and Chinese only in `README.zh.md`.
 

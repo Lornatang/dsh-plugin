@@ -10,7 +10,7 @@ For DSH Desktop, open the app once to initialize its profile, quit it fully, the
 | --- | --- |
 | [Atlassian](packages/integrations/dsh-atlassian) | `@lornatang/dsh-atlassian` |
 | [GitHub](packages/integrations/dsh-github) | `@lornatang/dsh-github` |
-| [Frontgate](packages/access/dsh-frontgate) | `@lornatang/dsh-frontgate` |
+| [Frontgate (Web)](packages/access/dsh-frontgate) | `@lornatang/dsh-frontgate` |
 | [Codex Security](packages/security/dsh-codex-security) | `@lornatang/dsh-codex-security` |
 | [Security Audit](packages/security/dsh-security-audit) | `@lornatang/dsh-security-audit` |
 | [Caveman](packages/workflow/dsh-caveman) | `@lornatang/dsh-caveman` |
@@ -40,7 +40,7 @@ built analyzer before testing session analysis.
 
 Run `npm run test:dsh` from a package directory after building. Set `DSH_TEST_INSTALL_DIR` to the directory containing `node_modules/@deepseek-ai/dsh` and put pnpm on `PATH`. Optionally set `DSH_TEST_VERSION` to require an exact host version. The test installs a locally packed bundle in a temporary profile. Set `CHROME_PATH` for the browser checks in Atlassian, GitHub, and Composer Predictions.
 
-CI resolves `@deepseek-ai/dsh@next` once for all eight integration jobs. The current development packages target DSH 0.3.0-rc.4. That host requires Node.js `^24.22.3 || >=26.13.1`. Node.js 22.19 is the separate minimum for package builds and unit tests. Shared test helpers live under `.github/` and stay out of the published bundles.
+Scheduled and manually triggered CI runs test all eight plugins against one resolved version of `@deepseek-ai/dsh@next`. Push and pull request runs select the affected packages. The development dependencies target DSH 0.3.0-rc.4, whose npm CLI requires Node.js `^24.22.3 || >=26.13.1`. The package build and unit-test minimum is Node.js 22.19. Shared test helpers live under `.github/` and stay out of the published bundles.
 
 ## Release a plugin
 
@@ -53,10 +53,11 @@ CI resolves `@deepseek-ai/dsh@next` once for all eight integration jobs. The cur
    Caveman releases also build all six analyzer binaries and package their
    checksums.
 
-To enable npm publishing, authorize `Lornatang/dsh-plugin` and
-`release.yml` as the trusted publisher for the npm packages, then set the
-GitHub Actions repository variable `PUBLISH_TO_NPM` to `true`. Stable versions
-publish to `latest`, and prereleases publish to `next`.
+To enable npm publishing, configure `Lornatang/dsh-plugin` and `release.yml` as the
+trusted publisher for each npm package, allow direct `npm publish`, and set the
+repository's `PUBLISH_TO_NPM` variable to `true`. A new binding must complete its
+first successful publish within two days. Stable releases use `latest` and
+prereleases use `next`. [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/#trusted-publisher-configuration-expiry)
 
 If a GitHub Release already exists and its version is still unpublished on npm,
 run the **Release plugin** workflow on `main` with the existing release tag.

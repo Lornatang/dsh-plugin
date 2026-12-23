@@ -168,11 +168,7 @@ SQLite OS locks serialize campaign ownership, scan mutations and index updates a
 <a id="model-experience"></a>
 ## Model Experience
 
-The profile exposes 33 host tools. Of the 22 bundled skills, 21 allow model invocation. The model receives scan data through tool results.
-
-#### KV Cache effect
-
-DSH includes tool and skill descriptions in the session prefix according to the active profile. Automatic workers also receive a focused review prompt and the verified source chunks they request.
+The profile exposes 33 host tools. Of the 22 bundled skills, 21 allow model invocation. The model receives scan data through tool results. Automatic workers receive their review prompts and the source chunks they request.
 
 <a id="known-limitations-and-deferred-work"></a>
 ## Known Limitations and Deferred Work

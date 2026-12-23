@@ -99,10 +99,6 @@ Ask for a development task so the agent can select a relevant skill, or invoke o
 
 The controller sees `using-superpowers` at the start of the session. Other skill bodies are loaded through DSH's `skill` tool or supplied by the host when the user invokes a skill. The profile controls which planning, shell, and delegation tools the model can use to carry out the workflow.
 
-#### KV Cache effect
-
-The controller's bootstrap stays the same across turns while the bundle is loaded. Loading a skill adds its body to the session context. Prefix reuse depends on the model provider.
-
 <a id="known-limitations-and-deferred-work"></a>
 ## Known Limitations and Deferred Work
 

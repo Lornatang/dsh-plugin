@@ -211,10 +211,6 @@ Mode changes use direct user messages. Compression keeps the original session ev
 
 The selected voice is supplied to the model on user turns. Eligible tool results can be shortened in model requests with a `caveman_retrieve` handle. User prompts are not rewritten. Savings and quality depend on the workload and have not been measured for this integration.
 
-#### KV Cache effect
-
-Changing voice or replacing and restoring a tool-result surface can change the cached prefix. Cache behavior depends on the provider.
-
 <a id="known-limitations"></a>
 ## Known Limitations
 

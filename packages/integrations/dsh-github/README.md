@@ -62,7 +62,7 @@ The bridge delegates to DSH's approval service for a tool unless the server mark
 
 ### Credentials
 
-The saved source and, when applicable, personal access or OAuth access and refresh tokens are stored in an AES-256-GCM envelope under `<profile>/data/`. Expiring OAuth access tokens are refreshed when needed. The file path is authenticated data. Decrypted sessions are type-checked on load and malformed fields are dropped. The 32-byte key comes from the operating-system credential store through `@napi-rs/keyring`, or from `DSH_GITHUB_ENCRYPTION_KEY` as standard Base64 for exactly 32 bytes. There is no plaintext fallback. On POSIX the file is restricted to `0600`, the data directory to `0700`, and symlinks, unsafe ownership and hard links are checked. On Windows, restrict the profile directory with ACLs On Windows the reader also verifies that the opened file still matches the checked file, rejecting a swap between check and open.
+The saved source and, when applicable, personal access or OAuth access and refresh tokens are stored in an AES-256-GCM envelope under `<profile>/data/`. Expiring OAuth access tokens are refreshed when needed. The file path is authenticated data. Decrypted sessions are type-checked on load and malformed fields are dropped. The 32-byte key comes from the operating-system credential store through `@napi-rs/keyring`, or from `DSH_GITHUB_ENCRYPTION_KEY` as standard Base64 for exactly 32 bytes. There is no plaintext fallback. On POSIX the file is restricted to `0600`, the data directory to `0700`, and symlinks, unsafe ownership and hard links are checked. On Windows, restrict the profile directory with ACLs. The reader also verifies that the opened file still matches the checked file.
 
 For a headless host without an available credential store, set a persistent `DSH_GITHUB_ENCRYPTION_KEY` before saving a connection; keep the key and profile path across restarts. Disconnect removes the local encrypted file and keyring entry and unregisters tools; it does not revoke a GitHub token or sign out of `gh`. Use one DSH process per profile because this package does not coordinate concurrent writers.
 
@@ -100,7 +100,7 @@ The package includes the public Client ID of its registered OAuth app, so ordina
 
 The browser flow initially requests the OAuth scopes `repo`, `read:org`, `workflow`, `read:user`, `notifications`, `read:project`, `gist`, and `security_events`; `workflow` is required to create or update files under `.github/workflows`, `read:user` covers profile tools such as `get_me`, `notifications` covers the notifications toolset, `read:project` covers the projects toolset, `gist` covers the gists toolset, and `security_events` covers code-scanning, Dependabot, and secret-protection alerts. Set `oauthScopes` to request additional scopes such as `project`, `read:packages`, or `user:email`. Sessions authorized before a scope was requested must connect again once to grant it, and a refused workflow write shows the same reconnect guidance. These can grant broad access, including private repositories, subject to GitHub account and organization policies. GitHub shows the requested permissions before the user authorizes them. The settings page shows the credential source and the granted scopes while connected. If a tool needs another scope, the tool call fails with a message and the settings page shows the requested scopes with a **Reconnect now** button. Reconnect to review them on GitHub, then retry the operation. The plugin does not automatically retry writes, and DSH approval still applies.
 
-Every request stays on the configured origin, with redirects not followed automatically. MCP responses are limited to 16 MiB and discovery to 8 MiB, 100 pages and 1,000 tools. Connection-route request bodies are limited to 8 KiB and must arrive within 5 seconds. Structured output is validated in a bounded pool of isolated workers; a validator that cannot be stopped is abandoned without blocking later calls.
+MCP requests stay on the configured origin and do not follow redirects automatically. Browser authorization and token exchange use GitHub’s OAuth endpoints. MCP responses are limited to 16 MiB and discovery to 8 MiB, 100 pages and 1,000 tools. Connection-route request bodies are limited to 8 KiB and must arrive within 5 seconds. Structured output is validated in a bounded pool of isolated workers; a validator that cannot be stopped is abandoned without blocking later calls.
 
 ### Troubleshooting
 
@@ -154,10 +154,6 @@ The `dsh.bundle.patch` manifest inserts a host row; `dsh.client` exposes the Web
 ## Model Experience
 
 The model sees the registered GitHub tool names, descriptions and input schemas. Results are returned as tool content; the settings page and credentials are not part of the model prompt. Requests to change GitHub can trigger DSH approval.
-
-#### KV Cache effect
-
-Connecting adds the discovered tool definitions to the request prefix; disconnecting removes them. A changed toolset or server catalog changes that prefix and can invalidate cached tokens after the first changed definition.
 
 <a id="known-limitations-and-deferred-work"></a>
 ## Known Limitations and Deferred Work

@@ -99,10 +99,6 @@ dsh plugin --profile <name> add ./lornatang-dsh-superpowers-<version>.tgz
 
 主会话开始时，模型会收到 `using-superpowers`。其他技能正文通过 DSH 的 `skill` 工具加载，用户直接调用时则由宿主提供。模型可用的计划工具、Shell 和委派能力由 profile 决定。
 
-#### KV Cache 影响
-
-插件运行期间，主会话在各轮使用相同的引导区块。加载技能会把正文加入会话上下文，能否复用前缀取决于模型服务提供方。
-
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 

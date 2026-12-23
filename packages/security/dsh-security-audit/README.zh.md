@@ -161,10 +161,6 @@ bundle 在 `package.json` 中声明一个宿主入口，通过 `cordis.patch.yml
 
 通过宿主的技能目录间接提供：当 `skill` 工具可见时，模型可以看到 `security-audit` 的名称与描述并加载说明。用户也可以直接调用 `/security-audit`；宿主会把说明和资源根路径提供给会话。软件包不另外注册工具定义。技能脚本由智能体通过宿主的 shell 工具运行，代理委派遵循宿主的子代理能力。
 
-#### KV Cache 影响
-
-技能目录属于会话上下文。添加或移除提供方、修改其摘要或加载技能正文，都会改变受影响的上下文。支持提示词缓存的模型提供方可以复用未变化的前缀；具体复用和失效行为取决于提供方与实际会话消息。本软件包不配置或测量缓存。
-
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
@@ -191,6 +187,6 @@ bundle 在 `package.json` 中声明一个宿主入口，通过 `cordis.patch.yml
 
 [盲测审查质量基准](benchmarks/review-quality/README.md) 使用简短的状态约束示例，衡量审查结论和源码引用的准确性。请在源代码工作副本中运行。
 
-需要 Node.js 22.19 或更高版本。软件包将 `skills` 服务与 Cordis 声明为 peer，使用 `yaml` 读取 frontmatter，并将各平台的 Windows 原生绑定作为可选依赖。软件包不限制 DSH 版本号。技能脚本是无外部依赖的 Node.js 脚本，只按工作流说明调用 `git`（以及可选的 `python3`）。
+软件包将 `@deepseek-ai/dsh-skill`（`>=0.3.0-rc.1`）与 `@deepseek-ai/cordis`（`~4.2.0`）声明为 peer 依赖，使用 `yaml` 读取 frontmatter，并将各平台的 Windows 原生绑定作为可选依赖。技能脚本是无外部依赖的 Node.js 脚本，只按工作流说明调用 `git`（以及可选的 `python3`）。
 
 </details>

@@ -161,10 +161,6 @@ The two CLI validators check JSON structure and security-audit-specific invarian
 
 Through the host's skill catalog: when the `skill` tool is visible, the model can see the `security-audit` name and description and load its instructions. A user can invoke the same skill directly with `/security-audit`; the host supplies the instructions and their resource base to the session. The package adds no separate tool definitions. The skill's scripts are run by the agent with the host's shell tool, and agent delegation follows the host's subagent capabilities.
 
-#### KV Cache effect
-
-The skill catalog is part of session context. Adding or removing the provider, changing its summary, or loading the skill body changes the affected context. A model provider that supports prompt caching may reuse an unchanged prefix; reuse and invalidation depend on that provider and on the resulting session messages. This package does not configure or measure the cache.
-
 <a id="known-limitations-and-deferred-work"></a>
 ## Known Limitations and Deferred Work
 
@@ -191,6 +187,6 @@ These limits describe what the skill needs from the profile and what its validat
 
 The [blinded review quality benchmark](benchmarks/review-quality/README.md) scores verdicts and source citations on toy state contracts. Run it from a source checkout.
 
-Node.js 22.19 or newer is required. The package declares the `skills` service and Cordis as peers, uses `yaml` to read frontmatter, and ships platform-specific Windows native bindings as optional dependencies. The package declares no DSH version constraint. The skill scripts are dependency-free Node.js scripts and invoke `git` (and optionally `python3`) only as documented by the workflow.
+The package declares `@deepseek-ai/dsh-skill` (`>=0.3.0-rc.1`) and `@deepseek-ai/cordis` (`~4.2.0`) as peers, uses `yaml` to read frontmatter, and declares platform-specific Windows native bindings as optional dependencies. The skill scripts are dependency-free Node.js scripts and invoke `git` (and optionally `python3`) only as documented by the workflow.
 
 </details>

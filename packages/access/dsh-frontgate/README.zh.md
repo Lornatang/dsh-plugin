@@ -9,14 +9,13 @@ kind: "package-bundle"
 
 ## 概要
 
-`dsh-frontgate` 为 dsh Web UI 加一道密码。它监听独立端口，校验一次密码后签发签名会话 Cookie，把通过认证的 HTTP 与 WebSocket 流量转发到回环地址上的 harness。把它装进任意 Web profile，就能从局域网、VPN 或容器访问 GUI，而不必把 harness 本身暴露出去。状态文件只保存 scrypt 哈希，首次启动会把生成的密码打印一次。边界：每个 profile 只有一个密码、没有多用户账号，明文 HTTP 在链路上不提供任何保护。
+`dsh-frontgate` 为 DSH Web UI 提供密码认证。它监听独立端口，在登录后签发签名会话 Cookie，并把通过认证的 HTTP 与 WebSocket 流量转发给 DSH Web Host。每个 profile 使用一个共享密码。
 
 ## 目录
 
 - [使用本包](#use-this-package)
 - [理解实现](#understand-the-implementation)
 - [延伸阅读](#further-exploration)
-- [模型体验](#model-experience)
 - [已知限制与后续工作](#known-limitations-and-deferred-work)
 - [开发者注记](#dev-note)
 
@@ -25,7 +24,7 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用本包
 
-浏览器访问门禁，门禁访问回环地址上的 harness，因此 harness 监听端口不会从网络可达。请把这一层装进你想保护 GUI 的那个 Web profile。
+将插件安装到要保护的 Web profile。把 DSH Web Host 绑定到回环地址，只对外开放门禁端口。Frontgate 使用 Web Host 原有的监听地址，监听器绑定到网络接口时会记录警告。
 
 ### 安装到 profile
 
@@ -42,7 +41,7 @@ dsh plugin --profile web remove @lornatang/dsh-frontgate
 [dsh-frontgate] PASSWORD: xxxx-xxxx-xxxx-xxxx
 ```
 
-请在它出现时保存：只有 scrypt 哈希会写入状态文件，明文之后无法找回。
+请在密码出现时保存。状态文件以 scrypt 哈希保存它。
 
 `--profile web` 指随 dsh 发布的 Web profile；如果你给 profile 起了别的名字，两条命令都换成你的名字。升级使用同样的 `add` 命令，profile 条目和已保存的密码会保留。0.1.6 之前的版本以无 scope 的 `dsh-frontgate` 发布，因此先加上带 scope 的包，再移除旧包名，然后重启一次；同一个 profile 本来也只能运行一个门禁实例。
 
@@ -73,7 +72,7 @@ loader 会按 `src/config.ts` 校验每个字段，非法值在启动时直接�
 | `listenPort` | `3090` | 门禁端口；`0` 表示临时端口。必须与 harness 端口不同。 |
 | `sessionDays` | `7` | 会话绝对有效期，1–365 天。 |
 | `title` | `DeepSeek Harness` | 登录页标题。 |
-| `password` | 空 | 明文密码，至少 12 个字符；启动时哈希，明文不落盘。 |
+| `password` | 空 | 明文密码，至少 12 个字符。Frontgate 在状态文件中保存哈希，但写在 `cordis.patch.yml` 里的值仍是明文。 |
 | `passwordHash` | 空 | scrypt 哈希；优先级高于其他所有密码来源。 |
 | `tlsCertFile` / `tlsKeyFile` | 空 | 两者同时设置时由门禁直接提供 HTTPS。 |
 | `publicOrigin` | 空 | 使用主机名、NAT 或反向代理时浏览器实际访问的完整 origin，例如 `https://gate.example.com`。 |
@@ -99,7 +98,7 @@ loader 会按 `src/config.ts` 校验每个字段，非法值在启动时直接�
 
 每个 profile 同时可保留 10,000 个新版会话。达到上限时，新登录返回 429，直到有会话退出或过期。升级前签发的 Cookie 仍可使用。若退出时旧版吊销列表已满，Frontgate 会一并注销所有剩余的旧版会话。
 
-状态位于 `$DSH_HOME/profiles/<name>/data/dsh-frontgate.json`。在 POSIX 系统上文件权限会被收紧为 `0600`；在 Windows 上需要使用 Windows ACL 限制对 profile 数据目录的访问。每个 profile 只允许一个门禁实例，由同目录下基于 SQLite 的操作系统级锁保证，进程退出（包括崩溃）时自动释放；因此数据目录必须支持 SQLite 锁，且门禁运行期间不能删除或替换锁文件。需要启用 Node.js 内置的 `node:sqlite` 模块，这也是本包要求 Node.js 22.19 或更高版本的原因。
+密码哈希与 Cookie 签名密钥保存在 `$DSH_HOME/profiles/<name>/data/dsh-frontgate.json`。在 POSIX 系统上文件权限会被收紧为 `0600`；在 Windows 上需要使用 Windows ACL 限制对 profile 数据目录的访问。每个 profile 只允许一个门禁实例，由同目录下基于 SQLite 的操作系统级锁保证，进程退出（包括崩溃）时自动释放；因此数据目录必须支持 SQLite 锁，且门禁运行期间不能删除或替换锁文件。该包需要 Node.js 22.19 或更新版本，并要求内置的 `node:sqlite` 模块可用。
 
 ### 远程访问
 
@@ -182,15 +181,6 @@ ports:
 
 -----
 
-<a id="model-experience"></a>
-## 模型体验
-
-无，因为门禁在 harness 看到请求之前完成连接认证；每个放行的请求仍然走组合好的 Web 各层，行为不变。
-
-#### KV Cache 影响
-
-门禁不向请求前缀添加任何内容：它认证的是连接而不是改写对话，因此 token 计费与缓存行为与不带门禁的同一 profile 一致。
-
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
@@ -202,7 +192,7 @@ ports:
 - **锁定按地址生效** — 同一 NAT 后的客户端共享锁定，恶意客户端可以一直锁住共享地址直到窗口结束。
 - **每个 profile 只有一个门禁** — 同一 profile 上第二个门禁会因状态锁失败；请改用独立 profile 或独立主机。
 - **上游超时默认关闭** — 安静的 Agent 会话不会被误杀，但挂起的请求会一直占着准入额度直到关闭，门禁自身的上限是唯一约束。
-- **证书只校验、不绕过** — 私有 CA 需要 `upstreamCaFile`，IP origin 需要 `upstreamServerName`；没有跳过校验的开关。
+- **证书只校验、不绕过** — 私有 CA 使用 `upstreamCaFile`。通过 IP 连接且证书签给 DNS 主机名时，设置 `upstreamServerName`。
 - **门禁不是沙箱** — 它保护的是 harness 监听端口，而不是主机：把 harness 保持在回环地址上，并把门禁密码当作唯一屏障。
 
 <a id="dev-note"></a>
@@ -211,6 +201,6 @@ ports:
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>
 
-`npm run build` 用 esbuild 把 `src/index.ts` 打成 `lib/index.js`；`npm test` 先构建再运行 `node --test tests/*.test.mjs`；`npm run test:dsh` 检查面向 profile 的表面，`npm run pack:verify` 检查打包文件列表。`node:sqlite` 把最低运行时固定在 Node.js 22.19。改动状态文件格式前先读 `CHANGELOG.md`，已保存的哈希与签名密钥必须能跨升级保留。
+`npm run build` 用 esbuild 把 `src/index.ts` 打成 `lib/index.js`；`npm test` 先构建再运行 `node --test tests/*.test.mjs`；`npm run test:dsh` 检查面向 profile 的表面，`npm run pack:verify` 检查打包文件列表。改动状态文件格式前先读 `CHANGELOG.md`，已保存的哈希与签名密钥必须能跨升级保留。
 
 </details>

@@ -152,10 +152,6 @@ Cloud 路径通过 MCP SDK 使用带 PKCE 的 OAuth 2.1：`127.0.0.1:<redirectPo
 
 间接地，通过工具注册表：连接建立后，本层注册每个 Atlassian 工具定义，因此工具的名称、描述与输入 schema 作为请求工具列表的一部分到达模型。
 
-#### KV 缓存影响
-
-工具列表是请求缓存前缀的一部分，因此激活会改变它：未连接的 profile 不发送 Atlassian 工具，已连接则发送所有已注册定义。Cloud 模式下这些定义来自远程 `tools/list` 响应，因此 Atlassian 一侧的目录变化会在下次连接时改变前缀；自建模式的定义固定。设置区与看板通过 HTTP 路由工作，不向请求添加任何内容。
-
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
@@ -176,7 +172,7 @@ Cloud 路径通过 MCP SDK 使用带 PKCE 的 OAuth 2.1：`127.0.0.1:<redirectPo
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>
 
-`npm run build` 清理 `lib/`，用 `tsc` 编译宿主与客户端两个树，再用 `scripts/bundle-client.mjs` 把 `src/client/index.tsx` 打包成 `lib/client.js`。`npm test` 先执行该构建，再执行 `node --test tests/*.test.mjs`，其中包含依赖 Chrome 的浏览器套件；`npm run typecheck` 执行两次 `tsc --noEmit`。`npm run test:dsh` 执行 `scripts/verify-dsh.mjs`：用 `npm pack` 打包插件，并驱动真实的 `dsh` 二进制（默认 `dsh`，可用 `DSH_TEST_BINARY` 覆盖）依次完成创建 profile、`plugin add`、带认证的 Web 路由请求、自建连接、看板加载与 `plugin remove`，最后执行浏览器检查。脚本读取的环境变量是 `DSH_TEST_BINARY`、`DSH_TEST_MODE=server`、`DSH_TEST_UPGRADE_FROM=legacy-fixture`、`DSH_TEST_LANGUAGE` 与 `CHROME_PATH`。
+`npm run build` 编译宿主和客户端，并打包 `lib/client.js`。`npm run typecheck` 检查两个 TypeScript 工程，`npm test` 构建并运行测试。构建后执行 `npm run test:dsh`，会把安装包放入临时 DSH profile，默认测试 Cloud MCP 模式。设置 `DSH_TEST_MODE=server` 可测试 Jira 和 Confluence REST 模式，再加上 `DSH_TEST_UPGRADE_FROM=legacy-fixture` 可验证凭据迁移。宿主与 Chrome 的配置方式见[共享 DSH 测试说明](../../../README.md#test-against-dsh)，可用 `DSH_TEST_LANGUAGE` 指定浏览器语言。
 
 `lib/` 已提交，CI 会执行 `git diff --exit-code -- lib`，因此任何源码改动都要重新构建并一并提交 `lib/`。插件需要 Node.js 22.19 或更新版本（`engines.node`），peer 依赖是 `@deepseek-ai/cordis ~4.2.0`。开发依赖 `dsh-tools` 和 `dsh-llm` 固定为 `0.3.0-rc.4`。存储文件为 `data/atlassian-bridge-<serverName>-<sha256(identity) 前 12 个十六进制字符>.json`，内容带 `version: 1`；修改身份计算或文件命名会让已保存的凭据失配。`tests/language.test.mjs` 会扫描 `README.md`、`CHANGELOG.md`、`NOTICE`、`src/` 与 `lib/` 中的 CJK 字符，因此英文写在 `README.md`，中文只能放在 `README.zh.md`。
 

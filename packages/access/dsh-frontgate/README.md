@@ -9,14 +9,13 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-frontgate` puts a password in front of the dsh Web UI. It listens on its own port, checks a password once, issues a signed session cookie, and forwards authenticated HTTP and WebSocket traffic to the harness on loopback. Add it to any Web profile to reach the GUI from a LAN, a VPN, or a container without exposing the harness itself. The state file stores only a scrypt hash, and the first start prints the generated password once. The boundary: one password per profile and no per-user accounts, and plain HTTP protects nothing on the wire.
+`dsh-frontgate` adds password authentication to the DSH Web UI. It listens on a separate port, issues a signed session cookie after login, and forwards authenticated HTTP and WebSocket traffic to the DSH Web host. Each profile has one shared password.
 
 ## Table of Contents
 
 - [Use this package](#use-this-package)
 - [Understand the implementation](#understand-the-implementation)
 - [Further Exploration](#further-exploration)
-- [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
 
@@ -25,7 +24,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-The browser talks to the gate and the gate talks to the harness on loopback, so the harness listener never becomes reachable from the network. Install the layer into the Web profile whose GUI you want to protect.
+Install the plugin in the Web profile you want to protect. Bind the DSH Web host to loopback and expose only the gate port. Frontgate uses the existing Web listener address and logs a warning if that listener is bound to a network interface.
 
 ### Install into a profile
 
@@ -42,7 +41,7 @@ With no configured and no saved password, the first start generates one and logs
 [dsh-frontgate] PASSWORD: xxxx-xxxx-xxxx-xxxx
 ```
 
-Save it as it appears: only its scrypt hash reaches the state file, and the plaintext is not recoverable later.
+Save the password when it appears. The state file stores it as a scrypt hash.
 
 `--profile web` names the shipped Web profile; pass the name of your own Web profile in both commands. An upgrade runs the same `add` command and keeps the profile entry and the saved password. Releases before 0.1.6 published the package unscoped as `dsh-frontgate`, so add the scoped package, remove the old name, then restart once; two gates for one profile cannot run together regardless, because a profile admits one live gate.
 
@@ -73,7 +72,7 @@ The loader validates each field against `src/config.ts` and rejects an invalid v
 | `listenPort` | `3090` | Gate port; `0` picks an ephemeral port. It must differ from the harness port. |
 | `sessionDays` | `7` | Absolute session lifetime, 1–365 days. |
 | `title` | `DeepSeek Harness` | Title shown on the login page. |
-| `password` | empty | Plain-text password, at least 12 characters; hashed at startup and never written to disk as text. |
+| `password` | empty | Plain-text password, at least 12 characters. Frontgate hashes it for its state file. A value in `cordis.patch.yml` is still plaintext in that file. |
 | `passwordHash` | empty | scrypt hash; takes precedence over every other password source. |
 | `tlsCertFile` / `tlsKeyFile` | empty | Set both to serve HTTPS directly from the gate. |
 | `publicOrigin` | empty | Exact browser-facing origin when using a hostname, NAT, or reverse proxy, for example `https://gate.example.com`. |
@@ -99,7 +98,7 @@ A session lasts `sessionDays` regardless of activity. The cookie is `dsh_gate`, 
 
 Frontgate allows up to 10,000 active new sessions per profile. When that limit is reached, new logins receive 429 until a session expires or signs out. Cookies issued before this upgrade still work. If the legacy revocation list is full at logout, Frontgate signs out all remaining legacy sessions together.
 
-State lives in `$DSH_HOME/profiles/<name>/data/dsh-frontgate.json`. On POSIX systems its permissions are tightened to `0600`; on Windows, restrict access to the profile data directory with Windows ACLs. One live gate per profile is enforced by an OS-backed SQLite lock in the same directory, released automatically on process exit, including a crash; therefore the data directory must support SQLite locking and the lock file must not be removed or replaced while the gate runs. The Node.js built-in `node:sqlite` module must be enabled, which is why the package requires Node.js 22.19 or newer.
+The password hash and cookie-signing secret live in `$DSH_HOME/profiles/<name>/data/dsh-frontgate.json`. On POSIX systems its permissions are tightened to `0600`; on Windows, restrict access to the profile data directory with Windows ACLs. One live gate per profile is enforced by an OS-backed SQLite lock in the same directory, released automatically on process exit, including a crash; therefore the data directory must support SQLite locking and the lock file must not be removed or replaced while the gate runs. The package requires Node.js 22.19 or newer with the built-in `node:sqlite` module available.
 
 ### Remote access
 
@@ -182,15 +181,6 @@ The state file keeps the password hash, cookie signing secret, and legacy revoca
 
 -----
 
-<a id="model-experience"></a>
-## Model Experience
-
-None, as the gate authenticates transport connections before the harness sees them; every admitted request still travels the composed Web rows unchanged.
-
-#### KV Cache effect
-
-The gate adds nothing to the request prefix: it re-authenticates connections rather than rewriting conversations, so token accounting and cache behaviour match the same profile without the gate.
-
 <a id="known-limitations-and-deferred-work"></a>
 ## Known Limitations and Deferred Work
 
@@ -202,7 +192,7 @@ These limits tell you when the gate does not fit and what it needs from the prof
 - **Lockout is per address** — clients behind one NAT share a lockout, and a hostile client can lock the shared address until the window expires.
 - **One live gate per profile** — a second gate on the same profile fails on the state lock; stand up a separate profile or host instead.
 - **Upstream deadlines default to off** — quiet Agent sessions survive, but a stalled request can hold an admission slot until it closes, and the gate's own limits are the only bound.
-- **Certificates are verified, not bypassed** — a private CA needs `upstreamCaFile`, and an IP origin needs `upstreamServerName`; there is no insecure-skip option.
+- **Certificates are verified, not bypassed** — set `upstreamCaFile` for a private CA. Set `upstreamServerName` when connecting by IP to a certificate for a DNS hostname.
 - **The gate is not a sandbox** — it protects the harness listener, not the host: keep the harness on loopback and treat the gate's password as the only barrier.
 
 <a id="dev-note"></a>
@@ -211,6 +201,6 @@ These limits tell you when the gate does not fit and what it needs from the prof
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-`npm run build` bundles `src/index.ts` into `lib/index.js` with esbuild; `npm test` builds first, then runs `node --test tests/*.test.mjs`; `npm run test:dsh` checks the profile-facing surface, and `npm run pack:verify` inspects the packed file list. `node:sqlite` fixes the minimum runtime at Node.js 22.19. Read `CHANGELOG.md` before changing the state file format, because the saved hash and signing secret must survive an upgrade.
+`npm run build` bundles `src/index.ts` into `lib/index.js` with esbuild; `npm test` builds first, then runs `node --test tests/*.test.mjs`; `npm run test:dsh` checks the profile-facing surface, and `npm run pack:verify` inspects the packed file list. Read `CHANGELOG.md` before changing the state file format, because the saved hash and signing secret must survive an upgrade.
 
 </details>

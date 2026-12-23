@@ -5,6 +5,7 @@ This fixture exercises [issue #177](https://github.com/cloudflare/security-audit
 From the repository root, run:
 
 ```sh
+cd packages/security/dsh-security-audit
 scratch=$(mktemp -d)
 sh skills/security-audit/examples/sparse-checkout/create-fixture.sh "$scratch/target"
 node skills/security-audit/validate-coverage-ledger.cjs skills/security-audit/examples/sparse-checkout/coverage-ledger.json

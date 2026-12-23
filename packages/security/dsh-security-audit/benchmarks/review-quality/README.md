@@ -4,9 +4,10 @@ Five toy state contracts exercise the review workflow's evidence decisions. Two 
 
 The benchmark uses `source_supported` for contract violations established by source inspection. A `confirmed` finding in the full audit workflow requires an independently observed result.
 
-From the repository root, prepare the packets in a new folder.
+From the repository root, enter the Security Audit package directory and prepare the packets in a new folder. Run the scoring and test commands below from the same package directory.
 
 ```sh
+cd packages/security/dsh-security-audit
 node scripts/benchmark-review-quality.mjs prepare /path/to/new-review-inputs
 ```
 

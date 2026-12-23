@@ -211,10 +211,6 @@ bundle 提供 `cavecrew-investigator`、`cavecrew-builder` 和 `cavecrew-reviewe
 
 模型在用户轮次收到所选的回答规则。符合条件的工具结果可在模型请求中缩短，并附带 `caveman_retrieve` 句柄；用户提示词本身不会被改写。节省量和质量取决于实际任务，本集成没有对此作量化结论。
 
-#### KV Cache 影响
-
-切换回答风格以及替换、恢复工具结果 surface 可能改变缓存前缀。实际缓存行为取决于模型提供方。
-
 <a id="known-limitations"></a>
 ## 已知限制
 
