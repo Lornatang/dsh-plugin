@@ -45,6 +45,9 @@ try {
 - id: ui-settings-models
   config:
     credentialOnboarding: false
+- id: workspace-controller
+  config:
+    documentsDirectory: ${JSON.stringify(join(temp, 'Documents'))}
 `)
   server = dsh.start(['web', '--patch', patch])
   for (const stream of [server.stdout, server.stderr]) stream.on('data', data => { output += data })
@@ -60,10 +63,23 @@ try {
     const input = "document.querySelector('[data-composer-input][contenteditable=true]')"
     const ghost = "document.querySelector('[data-dsh-composer-prediction]')"
     const dismissOnboarding = () => evaluate('(' + dismissKnownOnboarding.toString() + ')()')
-    const focus = async () => waitFor(async () => {
-      if (await dismissOnboarding() !== 'none') return false
-      return evaluate('(() => { const input = ' + input + '; input?.focus(); return !!input; })()')
-    }, 'an editable composer')
+    const focus = async () => {
+      try {
+        await waitFor(async () => {
+          if (await dismissOnboarding() !== 'none') return false
+          return evaluate('(() => { const input = ' + input + '; input?.focus(); return !!input; })()')
+        }, 'an editable composer')
+      } catch (error) {
+        const state = await evaluate(`(() => ({
+          editors: [...document.querySelectorAll('[data-composer-input]')].map(node => ({
+            editable: node.isContentEditable, phase: node.dataset.phase, label: node.getAttribute('aria-label'),
+          })),
+          dialogs: [...document.querySelectorAll('[role=dialog]')].map(node => node.innerText.slice(0, 100)),
+        }))()`).catch(() => null)
+        if (state) console.error('DSH browser state:', JSON.stringify(state))
+        throw error
+      }
+    }
     const key = async value => {
       const code = { Enter: 13, Tab: 9, Escape: 27 }[value]
       await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: value, code: value, windowsVirtualKeyCode: code })
