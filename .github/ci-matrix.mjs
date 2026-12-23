@@ -9,6 +9,7 @@ const packages = git(['ls-files', '-z', '--', 'packages/*/*/package.json']).spli
   .filter(file => /^packages\/[^/]+\/[^/]+\/package\.json$/u.test(file)).map(dirname)
 const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
 const primaryOnly = ['schedule', 'workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME)
+const mainPush = process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_REF === 'refs/heads/main'
 const base = event.pull_request?.base.sha ?? event.before
 
 function affected() {
@@ -29,10 +30,12 @@ const additional = {
   'dsh-codex-security': ['windows-2025', 'macos-26', 'macos-15-intel'].map(os => ['24', os]),
   'dsh-security-audit': windows,
 }
-const include = affected().flatMap(pkg => {
+const affectedPackages = new Set(affected())
+const include = packages.flatMap(pkg => {
   const name = basename(pkg)
   const primary = { package: pkg, node: '24', os: linux, integration: 'dsh' }
   if (primaryOnly) return [primary]
+  if (!affectedPackages.has(pkg)) return mainPush ? [primary] : []
   const extra = [[minimum, linux], ...(additional[name] ?? [])]
   return [{ ...primary, cavemanNative: name === 'dsh-caveman' }, ...extra.map(([node, os]) => ({ package: pkg, node, os }))]
 })
