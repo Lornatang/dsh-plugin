@@ -5,6 +5,8 @@
 - Cancel abandoned predictions when typing or leaving a session, and retry a cancelled turn instead of reusing an empty result.
 - Allow 30 seconds and 512 output tokens for a prediction, so full suggestions fit even in CJK text.
 - Keep the native-style settings switch inside the plugin and render suggestions in the composer overlay slot without portaling into host markup.
+- Use the DSH placeholder color for unaccepted suggestions in light and dark themes.
+- Align the Cordis dependency range with the other DSH plugins.
 
 ## 0.1.2
 

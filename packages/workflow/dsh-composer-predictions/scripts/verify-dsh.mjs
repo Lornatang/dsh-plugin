@@ -146,10 +146,27 @@ try {
     assert.ok(box.ghostRight <= box.inputRight, 'suggestion stays inside the input text area')
     assert.equal(await evaluate(hint + '?.textContent'), 'Tab')
     assert.equal(await evaluate(input + '?.textContent.trim()'), '')
+    let editorColor
+    for (const theme of ['light', 'dark']) {
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] })
+      await waitFor(() => evaluate(`document.body.hasAttribute('data-ds-dark-theme') === ${theme === 'dark'}`), `the ${theme} theme`)
+      const colors = await evaluate(`(() => ({
+        editor: getComputedStyle(${input}).color,
+        placeholder: getComputedStyle(document.querySelector('[data-composer-placeholder]')).color,
+        suggestion: getComputedStyle(${ghost}.querySelector('span')).color,
+        hint: getComputedStyle(${hint}).color,
+      }))()`)
+      assert.equal(colors.suggestion, colors.placeholder, `suggestion matches the placeholder in the ${theme} theme`)
+      assert.notEqual(colors.suggestion, colors.editor, `suggestion is distinct from draft text in the ${theme} theme`)
+      assert.notEqual(colors.suggestion, colors.hint, `shortcut remains distinct from the suggestion in the ${theme} theme`)
+      editorColor = colors.editor
+    }
     const beforeAccept = calls('conversation')
     const beforeRestore = calls('prediction')
     await key('Tab')
     await waitFor(() => evaluate(input + '?.textContent.includes(' + JSON.stringify(prediction) + ')'), 'the accepted editable draft')
+    await waitFor(() => evaluate('!' + ghost), 'the suggestion overlay removed after accepting')
+    assert.equal(await evaluate(`getComputedStyle(${input}).color`), editorColor)
     await type(' Include the review date.')
     await waitFor(() => evaluate(input + '?.textContent.includes("Include the review date.")'), 'editing the draft')
     const selectAll = { key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: process.platform === 'darwin' ? 4 : 2 }

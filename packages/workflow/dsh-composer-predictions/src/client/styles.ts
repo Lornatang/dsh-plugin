@@ -14,6 +14,7 @@ export const styles = `
     color: var(--dsw-alias-label-secondary, GrayText);
   }
   [data-dsh-composer-prediction] > span {
+    color: var(--dsw-alias-label-caption, var(--dsw-alias-label-tertiary, GrayText));
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
