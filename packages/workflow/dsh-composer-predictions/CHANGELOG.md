@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- Declare DSH host compatibility as `^0.3.0-rc.4` in `engines.dsh`.
+
 ## 0.1.3
 
 - Cancel abandoned predictions when typing or leaving a session, and retry a cancelled turn instead of reusing an empty result.
