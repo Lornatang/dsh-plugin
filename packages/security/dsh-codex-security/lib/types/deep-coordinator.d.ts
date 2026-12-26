@@ -11,7 +11,10 @@ export interface DeepActivation {
     childId: string;
     result: Promise<{
         stopReason: string;
-        structured?: unknown;
+        output: readonly {
+            type: string;
+            text?: string;
+        }[];
     }>;
     dispose(): Promise<void>;
 }
@@ -22,7 +25,6 @@ export interface DeepHost {
         agent: DeepActor['agent'];
         signal: AbortSignal;
         prompt: string;
-        outputSchema: object;
     }): Promise<DeepActivation>;
 }
 /** Public status omits the recovery-claim digest, source snapshots and worker output. */

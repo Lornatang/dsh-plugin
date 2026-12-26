@@ -1,3 +1,4 @@
+import type { SessionEvent } from '@deepseek-ai/dsh-session';
 import type { TargetInfo } from './types.js';
 export interface WorkerSnapshot {
     rootPath: string;
@@ -97,7 +98,10 @@ interface WorkerToolsContext {
             getAll(scope?: object): readonly Record<string, unknown>[];
         }): () => void;
     };
-    on(event: string, listener: (execution: WorkerExecution, result: {
+    on(event: 'session/event', listener: (session: {
+        id: string;
+    }, event: SessionEvent) => void): () => void;
+    on(event: 'tools/result', listener: (execution: WorkerExecution, result: {
         isError: boolean;
         value?: unknown;
         content?: {

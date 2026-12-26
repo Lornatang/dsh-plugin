@@ -132,7 +132,7 @@ try {
     assert.notEqual(cloudStatus?.mode, 'server')
     assert.equal(cloudStatus?.configuration?.jiraUrl, '')
     assert.equal(cloudStatus?.configuration?.confluenceUrl, '')
-    assert.match(await readFile(join(profile, 'cordis.patch.yml'), 'utf8'), /https:\/\/mcp\.atlassian\.com\/v1\/mcp/)
+    assert.match(await readFile(join(profile, 'cordis.patch.yml'), 'utf8'), /https:\/\/mcp\.atlassian\.com\/v2\/mcp\?tools=all/)
     console.log('DSH: clearing both service URLs selected the official Cloud endpoint.')
   }
   console.log(`DSH ${version}: package installation, startup, request fence, ${serverMode ? 'Server REST' : 'MCP'} tools and mock Jira board passed.`)

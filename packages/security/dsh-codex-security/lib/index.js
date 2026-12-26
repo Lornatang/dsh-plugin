@@ -1,7 +1,7 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PLUGIN_NAME, PACKAGE_NAME, VERSION } from './constants.js';
+import { PLUGIN_NAME, PACKAGE_NAME, SKILL_NAMES, VERSION } from './constants.js';
 import { Config } from './config.js';
 import { SecurityService } from './service.js';
 import { bindRoutes } from './routes.js';
@@ -14,80 +14,31 @@ export const inject = ['tools', 'skills'];
 export { Config };
 export const version = VERSION;
 export { SecurityService };
-function parseFrontmatter(text) {
-    if (!text.startsWith('---'))
-        return { frontmatter: {}, body: text };
-    const end = text.indexOf('\n---', 3);
-    if (end < 0)
-        return { frontmatter: {}, body: text };
-    const raw = text.slice(3, end).trim();
-    const body = text.slice(end + 4).replace(/^\r?\n/, '');
-    const frontmatter = {};
-    let currentKey;
-    for (const line of raw.split(/\r?\n/)) {
-        const match = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
-        if (match) {
-            currentKey = match[1];
-            const value = (match[2] ?? '').trim().replace(/^['"]|['"]$/g, '');
-            if (value.length > 0) {
-                if (currentKey === 'name')
-                    frontmatter.name = value;
-                else if (currentKey === 'disable-model-invocation')
-                    frontmatter.disableModelInvocation = value === 'true';
-                else if (currentKey === 'description')
-                    frontmatter.description = value;
-                else if (currentKey === 'whenToUse' || currentKey === 'when_to_use' || currentKey === 'when-to-use')
-                    frontmatter.whenToUse = value;
-            }
-            continue;
-        }
-        if (currentKey === 'description' && line.trim().length > 0 && frontmatter.description)
-            frontmatter.description = (frontmatter.description + ' ' + line.trim()).trim();
-    }
-    return { frontmatter, body };
-}
+/** Bundled skills use single-line metadata. Only declared skills can be registered. */
 export function loadBundledSkills(packageRoot) {
-    const root = join(packageRoot, 'skills');
-    const skills = [];
-    let entries;
-    try {
-        entries = readdirSync(root, { withFileTypes: true });
-    }
-    catch {
-        return skills;
-    }
-    for (const entry of entries) {
-        if (!entry.isDirectory())
-            continue;
-        const directory = join(root, entry.name);
+    return SKILL_NAMES.map(skillName => {
+        const directory = join(packageRoot, 'skills', skillName);
         const file = join(directory, 'SKILL.md');
-        let text = '';
-        try {
-            text = readFileSync(file, 'utf8');
-        }
-        catch {
-            continue;
-        }
-        const { frontmatter, body } = parseFrontmatter(text);
-        const skillName = frontmatter.name ?? entry.name;
-        if (!/^[a-z0-9][a-z0-9-]*$/.test(skillName))
-            continue;
-        const description = frontmatter.description;
-        if (!description)
-            continue;
-        skills.push({
+        const text = readFileSync(file, 'utf8');
+        const header = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(text);
+        if (!header)
+            throw new Error('Missing skill metadata: ' + skillName);
+        const meta = Object.fromEntries([...header[1].matchAll(/^([\w-]+):[ \t]*(.+)$/gm)]
+            .map(([, key, value]) => [key, value.trim().replace(/^['"]|['"]$/g, '')]));
+        if (meta.name !== skillName || !meta.description)
+            throw new Error('Invalid skill metadata: ' + skillName);
+        return {
             name: skillName,
-            description,
+            description: meta.description,
             source: 'bundled',
-            ...(frontmatter.whenToUse ? { whenToUse: frontmatter.whenToUse } : {}),
-            content: body,
+            ...(meta.whenToUse ? { whenToUse: meta.whenToUse } : {}),
+            content: text.slice(header[0].length),
             path: file,
             resourceBase: { kind: 'directory', path: directory },
-            invocation: { modelInvocable: !frontmatter.disableModelInvocation, userInvocable: true },
+            invocation: { modelInvocable: meta['disable-model-invocation'] !== 'true', userInvocable: true },
             metadata: { plugin: PACKAGE_NAME },
-        });
-    }
-    return skills;
+        };
+    });
 }
 function registerSkills(ctx, packageRoot) {
     const disposers = [];

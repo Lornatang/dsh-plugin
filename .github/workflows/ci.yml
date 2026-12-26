@@ -19,7 +19,6 @@ jobs:
       contents: read
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
-      macos-packages: ${{ steps.select.outputs.macos-packages }}
       dsh-version: ${{ steps.select.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,15 +33,12 @@ jobs:
   test:
     needs: scope
     if: needs.scope.outputs.matrix != '{"include":[]}'
-    name: ${{ matrix.package }} / ${{ matrix.os }} / Node ${{ matrix.node }}
+    name: ${{ matrix.os }} / Node ${{ matrix.node }}${{ matrix.integration && ' / DSH' || '' }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.scope.outputs.matrix) }}
-    defaults:
-      run:
-        working-directory: ${{ matrix.package }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,30 +46,32 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
-          check-latest: ${{ matrix.integration == 'dsh' }}
+          check-latest: ${{ matrix.integration }}
           cache: npm
-          cache-dependency-path: ${{ matrix.package }}/package-lock.json
-      - run: >-
-          npm ci --no-audit --no-fund ${{ endsWith(matrix.package, '/dsh-security-audit') && '--ignore-scripts' || '' }}
-          && npm test && git diff --exit-code -- lib
-      - if: endsWith(matrix.package, '/dsh-frontgate')
-        run: npm run pack:verify
-      - name: Test against DSH next
-        if: matrix.integration == 'dsh'
+          cache-dependency-path: packages/*/*/package-lock.json
+      - name: Install DSH once per runner
+        if: matrix.integration
         env:
-          DSH_TEST_VERSION: ${{ needs.scope.outputs.dsh-version }}
-          DSH_TEST_INSTALL_DIR: ${{ runner.temp }}/dsh
+          DSH_VERSION: ${{ needs.scope.outputs.dsh-version }}
         run: |
-          source "$GITHUB_WORKSPACE/.github/test-dsh-next.sh"
-          install_dsh_next
-          test_dsh_next
-      - if: matrix.cavemanNative
+          npm install --prefix "$RUNNER_TEMP/pnpm" --no-audit --no-fund pnpm@12.30.1
+          echo "$RUNNER_TEMP/pnpm/node_modules/.bin" >> "$GITHUB_PATH"
+          npm install --prefix "$RUNNER_TEMP/dsh" --ignore-scripts --no-audit --no-fund "@deepseek-ai/dsh@$DSH_VERSION"
+      - name: Test plugins
+        env:
+          PACKAGES: ${{ toJSON(matrix.packages) }}
+          DSH_TEST_VERSION: ${{ matrix.integration && needs.scope.outputs.dsh-version || '' }}
+          DSH_TEST_INSTALL_DIR: ${{ runner.temp }}/dsh
+        run: node .github/test-plugins.mjs
+      - id: go
+        if: ${{ !cancelled() && matrix.native }}
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: packages/workflow/dsh-caveman/vendor/caveman/go.mod
           cache-dependency-path: packages/workflow/dsh-caveman/vendor/caveman/go.sum
       - name: Test Caveman native integrations
-        if: matrix.cavemanNative
+        if: ${{ !cancelled() && steps.go.outcome == 'success' }}
+        working-directory: packages/workflow/dsh-caveman
         run: |
           (
             cd vendor/caveman
@@ -96,55 +94,14 @@ jobs:
             CAVEMAN_BROWSE_BINARY="$RUNNER_TEMP/caveman-browse" CAVEMAN_BROWSE_CHROME=/usr/bin/google-chrome \
             CAVEMAN_MCP_BINARY="$RUNNER_TEMP/caveman-mcp" CAVEMEM_BINARY="$RUNNER_TEMP/cavemem" \
             node --test tests/{auto,cli,compression,blocks,browse,mcp,memory,native,learn}.integration.test.mjs
-      - if: matrix.node == '24' && runner.os == 'Linux'
-        run: npm audit --package-lock-only --audit-level=high
-
-  macos:
-    name: DSH next / macOS ARM64 / Node 24
-    needs: scope
-    if: needs.scope.outputs.macos-packages != '[]'
-    runs-on: macos-15
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-          check-latest: true
-          cache: npm
-          cache-dependency-path: packages/*/*/package-lock.json
-      - name: Test plugin packages and DSH next on macOS
-        env:
-          PACKAGES: ${{ needs.scope.outputs.macos-packages }}
-          DSH_TEST_VERSION: ${{ needs.scope.outputs.dsh-version }}
-          DSH_TEST_INSTALL_DIR: ${{ runner.temp }}/dsh
-        run: |
-          source "$GITHUB_WORKSPACE/.github/test-dsh-next.sh"
-          install_dsh_next
-          packages=$(jq -r '.[]' <<< "$PACKAGES")
-          failed=0
-          while IFS= read -r package; do
-            echo "::group::$package"
-            if (cd "$package" && test_package && test_dsh_next) </dev/null; then
-              echo "Passed DSH next: $package"
-            else
-              echo "::error::Plugin checks failed for $package"
-              failed=1
-            fi
-            echo '::endgroup::'
-          done <<< "$packages"
-          exit "$failed"
 
   result:
     name: CI result
     if: always()
-    needs: [scope, test, macos]
+    needs: [scope, test]
     runs-on: ubuntu-24.04
     steps:
-      - name: ${{ needs.scope.outputs.dsh-version && format('Verified DSH next on Linux and macOS {0}', needs.scope.outputs.dsh-version) || 'Verify CI result' }}
+      - name: ${{ needs.scope.outputs.dsh-version && format('Verified DSH on Linux and macOS {0}', needs.scope.outputs.dsh-version) || 'Verify CI result' }}
         run: |
           test '${{ needs.scope.result }}' = success
           [[ '${{ needs.test.result }}' =~ ^(success|skipped)$ ]]
-          [[ '${{ needs.macos.result }}' =~ ^(success|skipped)$ ]]

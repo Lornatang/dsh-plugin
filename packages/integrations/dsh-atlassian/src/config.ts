@@ -1,6 +1,11 @@
 import z from '@deepseek-ai/schemastery'
 
-export const DEFAULT_CLOUD_URL = 'https://mcp.atlassian.com/v1/mcp'
+export const DEFAULT_CLOUD_URL = 'https://mcp.atlassian.com/v2/mcp?tools=all'
+
+// Only migrate Atlassian's generic OAuth endpoints. Tenant and custom URLs are explicit choices.
+export function cloudEndpoint(url: string): string {
+  return /^https:\/\/mcp\.atlassian\.com\/v1\/mcp(?:\/authv2)?\/?$/.test(url) ? DEFAULT_CLOUD_URL : url
+}
 
 export interface ServerConfig {
   jiraUrl: string

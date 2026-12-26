@@ -2,7 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { AtlassianBridge } from './bridge.js'
 import { ServerBridge } from './server-bridge.js'
 import { createBoard } from './board.js'
-import { Config, configureEndpoints, type Config as Settings } from './config.js'
+import { Config, cloudEndpoint, configureEndpoints, type Config as Settings } from './config.js'
 import { registerRoutes, type EditableConnection, type PluginBridge, type RouteRegistrar } from './routes.js'
 import { SessionStore, sessionFileFor } from './store.js'
 
@@ -22,7 +22,7 @@ interface ConfigEditor {
 }
 
 function identityFor(settings: Settings): string {
-  return settings.mode === 'server' ? `server:${settings.server.jiraUrl}\0${settings.server.confluenceUrl}` : settings.url
+  return settings.mode === 'server' ? `server:${settings.server.jiraUrl}\0${settings.server.confluenceUrl}` : cloudEndpoint(settings.url)
 }
 
 export function apply(ctx: Context, config: Settings): void {
@@ -32,7 +32,7 @@ export function apply(ctx: Context, config: Settings): void {
   const host = { register: (definition: Parameters<typeof ctx.tools.register>[0]) => ctx.tools.register(definition), logger: ctx.logger }
   const bridge: PluginBridge = config.mode === 'server'
     ? new ServerBridge(host, { serverName: config.serverName, server: config.server, store, timeoutMs: config.toolCallTimeoutMs })
-    : new AtlassianBridge(host, { serverName: config.serverName, url: config.url, redirectPort: config.redirectPort, toolCallTimeoutMs: config.toolCallTimeoutMs, expectedSite: config.expectedSite, authorizationTimeoutMs: config.authorizationTimeoutMs, autoOpenBrowser: config.autoOpenBrowser, store })
+    : new AtlassianBridge(host, { serverName: config.serverName, url: identity, redirectPort: config.redirectPort, toolCallTimeoutMs: config.toolCallTimeoutMs, expectedSite: config.expectedSite, authorizationTimeoutMs: config.authorizationTimeoutMs, autoOpenBrowser: config.autoOpenBrowser, store })
   const board = createBoard(bridge)
   const connection: EditableConnection = {
     snapshot: () => ({ ...config.server }),

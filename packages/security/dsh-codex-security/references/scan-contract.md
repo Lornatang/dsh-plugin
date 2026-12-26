@@ -20,6 +20,8 @@ See [final report paths](scan-artifacts.md#final-report-paths) for the directory
 
 The manifest records `scan.completedAt` and a SHA-256 digest for each file in `scan.artifacts`. Each path appears exactly once. The manifest carries these digests and does not hash itself. Adapters read the sealed files and write reports or exports separately from the seal.
 
+New manifests record the packaged skills and references in `scan.producer.instructionDigests`. This digest identifies the instructions shipped with the plugin. It is separate from the target snapshot and artifact hashes.
+
 Timestamps are UTC ISO 8601 with the producer's native fractional precision. Stored text is unchanged by readers.
 
 Earlier releases also wrote `scan.sealedAt` equal to `completedAt`. New scans do not write it; readers should ignore it when present and use `completedAt`.

@@ -74,8 +74,8 @@ test('worker scope guard denies mutation and transport tools including scoped to
     } })
     const tools = root.get('tools')
     const check = (name) => tools.checkGuards({ name, agent: worker, callId: 'test', rootCallId: 'test', token: {}, arguments: {}, signal: new AbortController().signal })
-    for (const name of ['write', 'edit', 'bash', 'run_code', 'subagent', 'codex_security_complete_scan']) assert.ok(check(name), name)
-    for (const name of ['codex_security_worker_read', 'codex_security_worker_list', 'structured_output']) assert.equal(check(name), undefined, name)
+    for (const name of ['structured_output', 'write', 'edit', 'bash', 'run_code', 'subagent', 'codex_security_complete_scan']) assert.ok(check(name), name)
+    for (const name of ['codex_security_worker_read', 'codex_security_worker_list']) assert.equal(check(name), undefined, name)
     assert.equal(tools.checkGuards({ name: 'write', agent: { id: 'ordinary' }, callId: 'test', rootCallId: 'test', token: {}, arguments: {}, signal: new AbortController().signal }), undefined)
   } finally { await scope?.dispose(); await root.fiber.dispose() }
 })
@@ -104,7 +104,7 @@ test('a resumed worker inherits the preset guard after the first activation is g
     await firstScope.dispose()
     resumedScope = createScope(root, resumedWorker, { parent: presetKey })
     assert.ok(check(resumedWorker, 'write'))
-    assert.equal(check(resumedWorker, 'structured_output'), undefined)
+    assert.ok(check(resumedWorker, 'structured_output'))
   } finally { await resumedScope?.dispose(); await firstScope?.dispose(); await presetScope?.dispose(); await root.fiber.dispose() }
 })
 
@@ -293,25 +293,23 @@ test('reads in the same model step as final output cannot count as prior review'
       registerWorkerTools(ctx, registry)
       pluginCtx = ctx
     } })
-    const run = async (id, sameStep) => {
+    const run = async (id, sameStep, override = {}) => {
       const events = []
       const session = { append(type, data) { const event = { type, data, seq: events.length }; events.push(event); return event }, snapshotEvents() { return events } }
       const worker = { id, session }
       registry.reserve(id, { rootPath: f.target, maxFileBytes: 1024, files: { 'src/app.js': { sha256: digest('const safe = true\n') } } })
       const scope = createScope(pluginCtx, worker)
       scopes.push(scope)
-      scope.ctx.tools.register({ name: 'structured_output', description: 'Finish', parameters: { type: 'object', properties: {} },
-        output: { schema: { type: 'object', additionalProperties: true }, render: () => [{ type: 'text', text: 'done' }] },
-        async execute(_args, exec) { exec.concludeTurn(); return { ok: true } } })
       const signal = new AbortController().signal
       const read = { type: 'tool-call', id: 'read', name: 'codex_security_worker_read', arguments: JSON.stringify({ path: 'src/app.js' }) }
-      const final = { type: 'tool-call', id: 'final', name: 'structured_output', arguments: '{}' }
-      const batch = (calls, step) => root.get('tools').execute({ calls, agent: worker, signal, log: { turn: 1, step } })
-      if (sameStep) await batch([read, final], 1)
-      else { await batch([read], 1); await batch([final], 2) }
+      await root.get('tools').execute({ calls: [read], agent: worker, signal, log: { turn: 1, step: 1 } })
+      const data = { turn: 1, step: sameStep ? 1 : 2, message: { content: [{ type: 'text', text: '{}' }] }, ...override }
+      root.emit('session/event', { id }, { type: 'assistant/message', data })
       return registry.receipts(id)
     }
     assert.deepEqual(await run('same-step', true), [])
+    assert.deepEqual(await run('interrupted', false, { interrupted: true }), [])
+    assert.deepEqual(await run('invalid-position', false, { step: Infinity }), [])
     assert.deepEqual(await run('earlier-step', false), ['src/app.js'])
   } finally { for (const scope of scopes) await scope.dispose(); await root.fiber.dispose(); await f.cleanup() }
 })

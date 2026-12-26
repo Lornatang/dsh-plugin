@@ -15,12 +15,12 @@ type Json = Record<string, unknown>
 export interface DeepActor { agent: { id: string }; signal?: AbortSignal }
 export interface DeepActivation {
   childId: string
-  result: Promise<{ stopReason: string; structured?: unknown }>
+  result: Promise<{ stopReason: string; output: readonly { type: string; text?: string }[] }>
   dispose(): Promise<void>
 }
 export interface DeepHost {
   ensureReady(): Promise<void>
-  start(request: { childId: string; agent: DeepActor['agent']; signal: AbortSignal; prompt: string; outputSchema: object }): Promise<DeepActivation>
+  start(request: { childId: string; agent: DeepActor['agent']; signal: AbortSignal; prompt: string }): Promise<DeepActivation>
 }
 
 interface DeepRun {
@@ -58,10 +58,6 @@ interface DeepJournal {
 
 const RUN_PAYLOAD_KEYS = ['draft', 'receipts', 'findings', 'coverage', 'reviewState'] as const
 
-const OUTPUT_SCHEMA = {
-  type: 'object', properties: { draftJson: { type: 'string', description: 'JSON object with findings and reviewState.' } },
-  required: ['draftJson'], additionalProperties: false,
-}
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error)).slice(0, 1200)
 
 function authorizeJournal(journal: DeepJournal, actor: DeepActor, claim?: unknown): void {
@@ -383,10 +379,9 @@ export class DeepCoordinator {
           'Map assets, trust boundaries, entry points and authority. Discover candidate vulnerabilities across all in-scope files, then validate each candidate against concrete source-to-sink reachability, controls, counterevidence, impact and uncertainty. Report only evidence-supported findings; mark unanswered questions and unreviewed areas as deferred.',
           'Use codex_security_worker_list, then read each file with codex_security_worker_read. Repeat each read with offset equal to nextOffset until nextOffset is null. Every finding location and code evidence path must have been read. Code evidence must include its source path, line and exact source text.',
           'For each material security invariant you assess, give its surface a stable id, the invariant, a disposition, notes explaining the decisive fact or remaining gap, and sourceEvidence entries {path,startLine,endLine,excerpt} with exact complete lines. Use needs_follow_up for unresolved units.',
-          'Finish by calling structured_output with draftJson containing a JSON object of the form {"findings":[],"reviewState":{"completeness":"complete","surfaces":[{"label":"source","disposition":"no_issue_found"}]}}. Each finding needs ruleId, title, summary, severity:{level}, confidence:{level,rationale}, locations:[{path,startLine}], remediation, and evidence or validation where available. Use completeness:partial and reviewState.deferred for unresolved work. Never invent evidence.',
+          'Return only a JSON object in your final reply, without Markdown, of the form {"findings":[],"reviewState":{"completeness":"complete","surfaces":[{"label":"source","disposition":"no_issue_found"}]}}. Each finding needs ruleId, title, summary, severity:{level}, confidence:{level,rationale}, locations:[{path,startLine}], remediation, and evidence or validation where available. Use completeness:partial and reviewState.deferred for unresolved work. Never invent evidence.',
           'Operator-provided focus and threat model: ' + context,
-        ].join('\n'),
-        outputSchema: OUTPUT_SCHEMA })
+        ].join('\n') })
       if (activation.childId !== run.childId) throw new Error('codex-security: worker identity did not match the reserved binding')
       const onAbort = (): void => { void activation?.dispose().catch(() => undefined) }
       signal.addEventListener('abort', onAbort, { once: true })
@@ -396,10 +391,9 @@ export class DeepCoordinator {
           else signal.addEventListener('abort', () => reject(signal.reason), { once: true })
         })])
         if (result.stopReason !== 'completed') throw new Error('codex-security: worker did not complete: ' + result.stopReason)
-        const structured = result.structured as { draftJson?: unknown } | undefined
-        if (typeof structured?.draftJson !== 'string' || structured.draftJson.length > 4 * 1024 * 1024) throw new Error('codex-security: worker returned an invalid structured draft')
-        const draft: unknown = JSON.parse(structured.draftJson)
-        validateDraft(draft)
+        const text = result.output.filter(block => block.type === 'text').map(block => block.text).join('')
+        if (!text || text.length > 4 * 1024 * 1024) throw new Error('codex-security: worker returned an invalid draft')
+        const draft = validateDraft(JSON.parse(text))
         return { draft, receipts: this.registry.receipts(run.childId) }
       } finally { signal.removeEventListener('abort', onAbort) }
     } catch (error) { return { error: errorText(error) } } finally {

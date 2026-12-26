@@ -75,7 +75,7 @@ export class AtlassianBridge {
   readonly #provider: AtlassianOAuthProvider
   readonly #fetch: FetchLike
   #client?: Client
-  #tools = new Map<string, { outputSchema?: Tool['outputSchema']; dispose: () => void }>()
+  #tools = new Map<string, { inputSchema: Tool['inputSchema']; outputSchema?: Tool['outputSchema']; dispose: () => void }>()
   #status: BridgeStatus = 'idle'
   #url?: string
   #error?: string
@@ -251,6 +251,7 @@ export class AtlassianBridge {
     // would reach an unbound callback listener and fail with an HTTP 400.
     return { status: this.#status, authorizationUrl: this.#waiting ? this.#url : undefined, site, siteMismatch: mismatch, toolCount: this.#tools.size, error: this.#error }
   }
+  hasInput(name: string, field: string): boolean { return Object.hasOwn(this.#tools.get(name)?.inputSchema.properties ?? {}, field) }
   rawNames(): readonly string[] { return [...this.#tools.keys()] }
   rawNameMatching(pattern: RegExp): string | undefined { return this.rawNames().find((name) => pattern.test(name)) }
 
@@ -420,7 +421,7 @@ export class AtlassianBridge {
           return { content: await this.#callTool(client, tool.name, input, this.#options.toolCallTimeoutMs, combined) }
         },
       } as ToolDefinition
-      this.#tools.set(tool.name, { outputSchema: tool.outputSchema, dispose: this.#host.register(definition) })
+      this.#tools.set(tool.name, { inputSchema: tool.inputSchema, outputSchema: tool.outputSchema, dispose: this.#host.register(definition) })
     }
   }
 

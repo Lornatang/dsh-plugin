@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Config, DEFAULT_CLOUD_URL, configureEndpoints } from '../lib/config.js'
+import { Config, DEFAULT_CLOUD_URL, cloudEndpoint, configureEndpoints } from '../lib/config.js'
 
 const current = Config({ serverName: 'my-atlassian', board: { limit: 42 } })
 const defaults = { jiraUrl: '', confluenceUrl: '', jiraCaFile: '', confluenceCaFile: '', allowInsecureHttp: false }
+
+test('only generic Atlassian v1 URLs move to the separate v2 OAuth resource', () => {
+  const v1 = 'https://mcp.atlassian.com/v1/mcp'
+  assert.equal(current.url, 'https://mcp.atlassian.com/v2/mcp?tools=all')
+  for (const url of [v1, v1 + '/authv2/']) assert.equal(cloudEndpoint(url), current.url)
+  for (const url of [v1 + '/authv2/site', v1 + '?site=1', 'https://other.test/v1/mcp']) assert.equal(cloudEndpoint(url), url)
+})
 
 test('blank service URLs select official Cloud and a single URL enables only that service', () => {
   const cloud = configureEndpoints({ ...current, url: 'https://custom.example/mcp' }, defaults)

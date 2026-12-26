@@ -11,8 +11,8 @@ export class DshWorkerHost {
     async ensureReady() {
         const provider = this.subagents.getProvider('spawn');
         if (!provider || provider.inheritsParentContext || provider.continuable !== true ||
-            !provider.capabilities.agentPreset || !provider.capabilities.outputSchema || !provider.capabilities.depthLimit) {
-            throw new Error('codex-security: an isolated local spawn provider with preset and structured-output support is required');
+            !provider.capabilities.agentPreset || !provider.capabilities.depthLimit) {
+            throw new Error('codex-security: an isolated local spawn provider with preset support is required');
         }
         this.registration ??= this.presets.register({ id: WORKER_PRESET, name: 'Codex Security Deep worker', plugins: [
                 { name: '@deepseek-ai/dsh-tool-registry-native' },
@@ -27,7 +27,7 @@ export class DshWorkerHost {
         await this.ensureReady();
         return this.subagents.startActivation({
             provider: 'spawn', parent: request.agent, childId: request.childId, signal: request.signal,
-            prompt: [{ type: 'text', text: request.prompt }], outputSchema: request.outputSchema,
+            prompt: [{ type: 'text', text: request.prompt }],
             label: 'Security review worker', delivery: 'caller', agentPreset: WORKER_PRESET,
         });
     }

@@ -5,6 +5,8 @@ kind: "package-bundle"
 
 # @lornatang/dsh-superpowers
 
+需要 DSH `>=0.4.0-alpha.1`。
+
 [English](README.md) | 中文
 
 ## 概要

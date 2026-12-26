@@ -1,5 +1,5 @@
 ---
-description: "为 dsh profile 提供基于产物文件的安全审查能力：33 个 host 工具、22 个内置技能，以及一个把经过 schema 校验的扫描、发现、覆盖与导出封存在 profile 数据目录下的 Web 工作台。"
+description: "为 dsh profile 提供基于产物文件的安全审查能力：33 个 host 工具、25 个内置技能，以及一个把经过 schema 校验的扫描、发现、覆盖与导出封存在 profile 数据目录下的 Web 工作台。"
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概要
 
-Codex Security 为 dsh profile 增加一套可复现的安全审查流程。它注册 33 个 `codex_security_*` host 工具、22 个内置技能，以及 Web GUI 中的 Codex Security 区块，用于查看扫描、发现、覆盖情况与导出结果。`add` 命令向 profile 插入一条 patch 行，`remove` 命令将其移除。本包记录并校验 agent 提交的审查内容，也可自动协调相互独立的 Deep worker；它不执行目标代码，完成的扫描会在 profile 数据目录下封存不可变产物。
+Codex Security 为 dsh profile 增加一套可复现的安全审查流程。它注册 33 个 `codex_security_*` host 工具、25 个内置技能，以及 Web GUI 中的 Codex Security 区块，用于查看扫描、发现、覆盖情况与导出结果。`add` 命令向 profile 插入一条 patch 行，`remove` 命令将其移除。本包记录并校验 agent 提交的审查内容，也可自动协调相互独立的 Deep worker；它不执行目标代码，完成的扫描会在 profile 数据目录下封存不可变产物。
 
 ## 目录
 
@@ -29,7 +29,7 @@ Codex Security 为 dsh profile 增加一套可复现的安全审查流程。它�
 
 ### 安装到 profile
 
-已在 DSH 0.3.0-rc.4 上验证。需要 Node.js 22.19 或更新版本。
+需要 DSH `>=0.4.0-alpha.1`。需要 Node.js 22.19 或更新版本。
 
 ```text
 dsh plugin --profile <name> add @lornatang/dsh-codex-security
@@ -40,7 +40,7 @@ dsh plugin --profile <name> remove @lornatang/dsh-codex-security
 
 `add` 命令把这一层组合进 profile：profile 的 `cordis.patch.yml` 中新增一条 insert 条目，row id 为 `codex-security`，其 `config` 从本包默认值 `maxFiles: 5000`、`maxFileBytes: 1048576`、`defaultMode: standard` 开始；其余字段取 `src/config.ts` 中的默认值。包清单把 `dsh.bundle.patch` 指向该文档。`remove` 命令删除该条目，已经写入 profile 数据目录的扫描保持不变。
 
-安装或移除后重启 DSH，因为该条目在 profile 启动时才会被组合。启动时插件会输出 `codex-security: registered 22 skills` 与 `codex-security: ready (state dir will resolve on first scan)`，Web GUI 的 Settings 中会出现 Codex Security 入口；不运行 Web 客户端的 profile 仍然会获得工具与技能。
+安装或移除后重启 DSH，因为该条目在 profile 启动时才会被组合。启动时插件会输出 `codex-security: registered 25 skills` 与 `codex-security: ready (state dir will resolve on first scan)`，Web GUI 的 Settings 中会出现 Codex Security 入口；不运行 Web 客户端的 profile 仍然会获得工具与技能。
 
 新 profile 初始没有任何扫描。第一次访问存储的请求——工作台的状态请求或 `codex_security_inspect_setup`——会解析状态目录并创建 `<stateDir>/repositories/`；只有在某个 start 工具运行之后才会出现扫描记录，插件本身不会审查任何内容。
 
@@ -50,7 +50,7 @@ dsh plugin --profile <name> remove @lornatang/dsh-codex-security
 
 ### 本包提供的内容
 
-本包在组合后的 profile 中拥有三个表面：33 个 host 工具、22 个技能，以及 Web GUI 中的一个工作台区块。[docs/TOOLS.md](docs/TOOLS.md) 记录了每个工具的参数与返回结构；[docs/CODEX-COMPATIBILITY.md](docs/CODEX-COMPATIBILITY.md) 说明与 Codex Security 的差异。
+本包在组合后的 profile 中拥有三个表面：33 个 host 工具、25 个技能，以及 Web GUI 中的一个工作台区块。[docs/TOOLS.md](docs/TOOLS.md) 记录了每个工具的参数与返回结构；[docs/CODEX-COMPATIBILITY.md](docs/CODEX-COMPATIBILITY.md) 说明与 Codex Security 的差异。
 
 - **初始化与目标检查：** `codex_security_inspect_setup`、`codex_security_inspect_target`。
 - **扫描生命周期：** `codex_security_start_scan`、`codex_security_start_standard_scan`、`codex_security_start_prompt_only_scan`、`codex_security_start_deep_scan`、`codex_security_resume_deep_scan`、`codex_security_get_deep_scan_status`、`codex_security_get_scan_context`、`codex_security_update_scan_context`、`codex_security_update_scan_progress`。
@@ -63,7 +63,7 @@ dsh plugin --profile <name> remove @lornatang/dsh-codex-security
 - **查询与比较：** `codex_security_list_scans`、`codex_security_get_scan`、`codex_security_compare_scans`。
 - **导出：** `codex_security_export_findings`。
 
-启动时，插件从 `skills/<name>/SKILL.md` 注册 22 个内置技能。用户可直接调用全部技能，其中 `optimize-container` 仅允许用户显式调用，并需要另行安装兼容的 Codex Security CLI。`encryption-pqc-audit` 用于梳理加密依赖和迁移计划。完整列表见[技能目录](skills/README.md)。
+启动时，插件从 `skills/<name>/SKILL.md` 注册 25 个内置技能。用户可直接调用全部技能，其中 `fix-finding-multipass` 和 `optimize-container` 仅允许用户显式调用，后者需要另行安装兼容的 Codex Security CLI。`encryption-pqc-audit` 用于梳理加密依赖和迁移计划。完整列表见[技能目录](skills/README.md)。
 
 Web GUI 新增一条 `settings.section` 行，id 为 `codex-security`，order 为 41，label 为 Codex Security，由本包的客户端部分（`src/client/index.tsx`，发布为 `lib/client.js`）通过 `@deepseek-ai/dsh-client-ui-slots` 与 `@deepseek-ai/dsh-client-ui-settings` 注册。面板显示版本、解析后的状态目录以及扫描与发现数量；它按状态与时间列出扫描，并打开所选扫描的 Overview、Findings、Coverage 与 Artifacts & exports 面板，其中包含 triage 选择器以及 SARIF、JSON、CSV、Markdown 下载链接。面板通过 `/plugins/codex-security` 下的 HTTP 路由读取同一个服务。
 
@@ -104,7 +104,7 @@ Web GUI 新增一条 `settings.section` 行，id 为 `codex-security`，order �
 
 调用 `codex_security_start_deep_scan` 启动独立 worker，并妥善保管返回的 `recoveryClaim`。使用 `codex_security_get_deep_scan_status` 查看进度；进程退出后可调用 `codex_security_resume_deep_scan` 恢复。原会话可不提供凭据，其他会话恢复或取消时必须提供。`workers`、`maxDiscoveryRuns`、`stopAfterNoNew` 和 `maxTimeMinutes` 限制并发、尝试次数、无新发现轮数与时间；中断的尝试仍消耗次数。目标目录对象在启动时绑定，文件内容在异步初始化阶段绑定。配置的 DSH 模型服务会接收源码，可能使用网络。
 
-自动模式需要本地 DSH `spawn` provider、agent-preset registry、原生工具注册表和匹配平台的可选文件系统二进制。标准 Web profile 提供前三项；缺失时会安全失败。自动 Deep 支持仓库或目录快照，不支持 diff；可设置 `manual: true` 使用手动流程。worker 只能读取验证过的绑定源码分块并提交结构化结果。零发现结果要求至少一个完整 worker 收到所有文件；读取回执只能证明内容已送达。
+自动模式需要本地 DSH `spawn` provider、agent-preset registry、原生工具注册表和匹配平台的可选文件系统二进制。标准 Web profile 提供前三项；缺失时会安全失败。自动 Deep 支持仓库或目录快照，不支持 diff；可设置 `manual: true` 使用手动流程。worker 只能读取验证过的绑定源码分块并在最终回复中返回 JSON 草稿。零发现结果要求至少一个完整 worker 收到所有文件；读取回执只能证明内容已送达。
 
 -----
 
@@ -116,7 +116,7 @@ Web GUI 新增一条 `settings.section` 行，id 为 `codex-security`，order �
 
 这一层只有一条 patch 行：`insert` 一条 id 为 `codex-security`、包名为 `@lornatang/dsh-codex-security`、带三个配置值的条目。host 侧没有任何平台门控；清单中的 `dsh.client.platform: web` 只约束客户端 bundle，host 插件会在任何注入所需服务的 profile 中注册工具与技能。
 
-Cordis 必须先注入 `tools` 与 `skills`，`apply` 才会运行。`apply` 使用解析后的配置与 profile patch 路径构建 `SecurityService`，然后分别注册 33 个工具、从 `skills/*/SKILL.md` 发现并注册 22 个内置技能、绑定可选的 HTTP 路由，每一项都在可释放的 effect 中执行。启动时不会创建状态目录；`ScanStore.init` 在第一次访问存储时创建它。
+Cordis 必须先注入 `tools` 与 `skills`，`apply` 才会运行。`apply` 使用解析后的配置与 profile patch 路径构建 `SecurityService`，然后分别注册 33 个工具、从 `skills/*/SKILL.md` 发现并注册 25 个内置技能、绑定可选的 HTTP 路由，每一项都在可释放的 effect 中执行。启动时不会创建状态目录；`ScanStore.init` 在第一次访问存储时创建它。
 
 start 工具解析目标、绑定版本或 diff 事实、在限额内建立可审查文件清单、计算快照摘要，并在扫描目录下写入 `scan.json`。后续工具追加草稿、候选、验证、攻击路径、审查条目与已保存产物，每次扫描的队列会串行化这些修改。完成时重新解析目标、拒绝已变化的摘要、检查草稿与覆盖约定、构建 findings、coverage、SARIF 与 Markdown 文档，按内置 schema 校验 findings、coverage 与 manifest 文档，并写入封存该扫描的 manifest。
 
@@ -168,7 +168,7 @@ SQLite 操作系统锁跨进程串行化协调器归属、扫描修改与索引�
 <a id="model-experience"></a>
 ## 模型体验
 
-插件提供 33 个宿主工具。22 个内置技能中，21 个可由模型调用。模型通过工具返回值读取扫描数据。自动审查 worker 还会收到审查提示及其请求的源码分块。
+插件提供 33 个宿主工具。25 个内置技能中，23 个可由模型调用。模型通过工具返回值读取扫描数据。自动审查 worker 还会收到审查提示及其请求的源码分块。
 
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
@@ -191,6 +191,6 @@ SQLite 操作系统锁跨进程串行化协调器归属、扫描修改与索引�
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>
 
-`npm run build` 先删除 `lib/`，用 `tsc -p tsconfig.json` 编译 host，用 `tsc -p tsconfig.client.json` 编译客户端，再运行 `node scripts/bundle-client.mjs` 把 `lib/client.js` 封装为 DSH 模块加载器格式。`npm test` 先构建，再运行 `node --test tests/*.test.mjs`；`npm run typecheck` 用 `--noEmit` 运行两个编译项目；`npm pack --dry-run` 列出发布文件。包要求 Node.js 22.19 或更新版本。宿主提供 `@deepseek-ai/cordis`（~4.2.0）和 `@deepseek-ai/dsh-skill`（>=0.3.0-rc.1 <0.4.0）作为 peer 依赖。宿主集成测试使用 DSH 0.3.0-rc.4 的包。编译后的 `lib/` 已纳入版本管理，CI 会检查重新构建后它保持不变，因此应修改 `src/` 后重新构建，而不是直接改 `lib/`。profile 的 `data/codex-security` 目录下的扫描状态属于用户数据：`index.json` 可重建，`scan-manifest.json` 封存每次完成的扫描，删除已封存文件会破坏 manifest 所描述的证据。
+`npm run build` 先删除 `lib/`，用 `tsc -p tsconfig.json` 编译 host，用 `tsc -p tsconfig.client.json` 编译客户端，再运行 `node ../../../scripts/bundle-client.mjs` 把 `lib/client.js` 封装为 DSH 模块加载器格式。`npm test` 先构建，再运行 `node --test tests/*.test.mjs`；`npm run typecheck` 用 `--noEmit` 运行两个编译项目；`npm pack --dry-run` 列出发布文件。包要求 Node.js 22.19 或更新版本。宿主提供 `@deepseek-ai/cordis`（~4.2.2-alpha.3）和 `@deepseek-ai/dsh-skill`（>=0.4.0-alpha.1）作为 peer 依赖。宿主集成测试使用 DSH 0.4.0-alpha.1 的包。编译后的 `lib/` 已纳入版本管理，CI 会检查重新构建后它保持不变，因此应修改 `src/` 后重新构建，而不是直接改 `lib/`。profile 的 `data/codex-security` 目录下的扫描状态属于用户数据：`index.json` 可重建，`scan-manifest.json` 封存每次完成的扫描，删除已封存文件会破坏 manifest 所描述的证据。
 
 </details>

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { access, mkdtemp, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { validateReference } from './fixtures/reference.mjs'
 import { SecurityService } from '../lib/service.js'
 import { WorkerRegistry } from '../lib/deep-worker.js'
 import { DeepCoordinator, readDeepStatus } from '../lib/deep-coordinator.js'
@@ -39,7 +39,7 @@ async function fixture(behavior = {}) {
           const draft = (typeof behavior.result === 'function' ? behavior.result(run) : behavior.result) ?? {
             findings: [], reviewState: { completeness: 'complete', surfaces: [{ label: 'All source', disposition: 'no_issue_found' }] },
           }
-          return { stopReason: 'completed', structured: { draftJson: JSON.stringify(draft) } }
+          return { stopReason: 'completed', output: [{ type: 'text', text: JSON.stringify(draft) }] }
         } finally { stats.active-- }
       })()
       return { childId, result, dispose: async () => {} }
@@ -71,12 +71,7 @@ test('automatic Deep bounds parallelism and attempts, then seals independently c
     const coverage = await f.service.store.readScanFile(started.scanId, 'coverage.json')
     assert.deepEqual(coverage.sourceDelivery, { deliveredFiles: 1, eligibleFiles: 1 })
     assert.equal(coverage.surfaces.filter(surface => surface.sourceEvidence?.length).length, 0)
-    if (process.env.CODEX_SECURITY_REFERENCE_ROOT) {
-      const validator = join(process.env.CODEX_SECURITY_REFERENCE_ROOT, 'scripts', 'validate_scan_contract.py')
-      const directory = (await f.service.store.get(started.scanId)).dir
-      const result = execFileSync('python', [validator, '--scan-dir', directory], { encoding: 'utf8' })
-      assert.equal(JSON.parse(result).status, 'valid')
-    }
+    validateReference((await f.service.store.get(started.scanId)).dir)
   } finally {
     secondWorker.resolve()
     await f.coordinator.dispose()

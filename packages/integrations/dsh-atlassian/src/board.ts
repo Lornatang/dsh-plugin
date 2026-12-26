@@ -2,6 +2,7 @@ import { decodeToolJson, selectJiraResource, type ConnectionResource } from './j
 
 export interface ToolBridge {
   rawNameMatching(pattern: RegExp): string | undefined
+  hasInput?(name: string, field: string): boolean
   callTool(name: string, args: Record<string, unknown>, timeoutMs?: number): Promise<readonly unknown[]>
   snapshot?(): { status: string; error?: string | undefined }
   /** Changes whenever the connection is replaced, so cached site data can be invalidated. */
@@ -60,6 +61,7 @@ export class JiraBoard {
       if (state && state.status !== 'ready') throw new BoardError('not-connected', state.error || `Atlassian is not connected (${state.status})`)
       throw new BoardError('missing-tool', `Missing Jira tool: ${pattern.source}`)
     }
+    if (/^(getJiraIssue|searchJiraIssuesUsingJql)$/i.test(name) && this.#bridge.hasInput?.(name, 'view')) args['view'] = 'full'
     let blocks: readonly unknown[]
     try { blocks = await this.#bridge.callTool(name, args, timeoutMs) }
     catch (error) { throw new BoardError('tool-failed', error instanceof Error ? error.message : String(error)) }
@@ -122,7 +124,7 @@ export class JiraBoard {
 
   async transitions(key: string, timeoutMs: number): Promise<readonly BoardTransition[]> {
     const { id, epoch } = await this.#getResource()
-    const data = obj(await this.#call(/getTransitionsForJiraIssue/i, { cloudId: id, issueIdOrKey: key }, timeoutMs, epoch))
+    const data = obj(await this.#call(/^(listJiraIssueTransitions|getTransitionsForJiraIssue)$/i, { cloudId: id, issueIdOrKey: key }, timeoutMs, epoch))
     const rows = Array.isArray(data['transitions']) ? data['transitions'] : []
     return rows.map((raw) => {
       const row = obj(raw); const target = obj(row['to']); const category = obj(target['statusCategory'])
@@ -132,11 +134,12 @@ export class JiraBoard {
 
   async transition(key: string, transitionId: string, timeoutMs: number): Promise<void> {
     const { id, epoch } = await this.#getResource()
-    await this.#call(/^transitionJiraIssue$/i, { cloudId: id, issueIdOrKey: key, transition: { id: transitionId } }, timeoutMs, epoch)
+    const transition = this.#bridge.hasInput?.('transitionJiraIssue', 'transitionId') ? { transitionId } : { transition: { id: transitionId } }
+    await this.#call(/^transitionJiraIssue$/i, { cloudId: id, issueIdOrKey: key, ...transition }, timeoutMs, epoch)
   }
   async projects(timeoutMs: number): Promise<readonly BoardProject[]> {
     const { id, epoch } = await this.#getResource()
-    const data = await this.#call(/getVisibleJiraProjects/i, { cloudId: id }, timeoutMs, epoch)
+    const data = await this.#call(/^(listJiraProjects|getVisibleJiraProjects)$/i, { cloudId: id }, timeoutMs, epoch)
     const rows = Array.isArray(data) ? data : Array.isArray(obj(data)['values']) ? obj(data)['values'] as unknown[] : []
     return rows.map((raw) => { const row = obj(raw); return { key: val(row['key']) ?? '', name: val(row['name']) ?? val(row['key']) ?? '' } }).filter((row) => row.key).sort((a, b) => a.key.localeCompare(b.key))
   }

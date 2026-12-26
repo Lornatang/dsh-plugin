@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { validateReference } from './fixtures/reference.mjs'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { access, mkdtemp, mkdir, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { access, readdir, mkdtemp, mkdir, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -72,6 +73,29 @@ test('target scope is preserved and snapshot digests change with file contents',
   } finally { await f.cleanup(); await directory.cleanup() }
 })
 
+test('Standard draft batches bind reviewed files and duplicate links to the retained summary', async () => {
+  const f = await fixture()
+  try {
+    const { scanId } = await f.service.startScan({ targetPath: f.target }, 'standard')
+    const kept = { ...finding, provenance: { candidateId: 'kept' } }
+    const duplicate = { label: 'duplicate', disposition: 'rejected', candidateId: 'other',
+      groupedFinding: { candidateId: 'kept', summaryExcerpt: finding.summary } }
+    const submit = (reviewedFiles, surface = duplicate) => f.service.recordScanDraft({
+      scanId, complete: true, findings: [kept], coverage: { reviewedFiles, surfaces: [surface] },
+    })
+    await assert.rejects(submit(['missing.js']), /reviewedFiles/)
+    await assert.rejects(submit([42]), /reviewedFiles/)
+    await assert.rejects(submit(['src/app.js'], { ...duplicate, candidateId: 'kept' }), /groupedFinding/)
+    await assert.rejects(submit([], { ...duplicate, groupedFinding: { candidateId: 'kept', summaryExcerpt: 'missing' } }), /groupedFinding/)
+    assert.equal((await submit(['src/app.js'])).reviewedFileCount, 1)
+    assert.equal((await submit(['other/other.js', 'src/app.js'])).reviewedFileCount, 2)
+    const completed = await f.service.completeScan({ scanId })
+    const coverage = JSON.parse(await readFile(completed.coveragePath, 'utf8'))
+    assert.equal('reviewedFiles' in coverage, false)
+    assert.deepEqual(coverage.surfaces[0].groupedFinding, duplicate.groupedFinding)
+  } finally { await f.cleanup() }
+})
+
 test('Codex-compatible draft and sealed artifacts preserve evidence and identities', async () => {
   const f = await fixture(true)
   try {
@@ -93,6 +117,7 @@ test('Codex-compatible draft and sealed artifacts preserve evidence and identiti
     const findings = JSON.parse(await readFile(completed.findingsPath, 'utf8'))
     const coverage = JSON.parse(await readFile(completed.coveragePath, 'utf8'))
     const manifest = JSON.parse(await readFile(completed.manifestPath, 'utf8'))
+    assert.match(manifest.scan.producer.instructionDigests[0], /^sha256:[0-9a-f]{64}$/)
     const result = findings.findings[0]
     const hash = (text) => createHash('sha256').update(text).digest('hex')
     const expected = 'codex-security/v1:sha256:' + hash(['codex-security/v1', stableTarget, result.ruleId, result.identity.anchor, result.identity.instance].join('\0'))
@@ -124,13 +149,7 @@ test('Codex-compatible draft and sealed artifacts preserve evidence and identiti
     f.runGit('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'next')
     const after = await resolveTarget({ ...options, targetPath: f.target })
     assert.equal(after.target.targetId, stableTarget)
-    // Optional: exercise the installed reference validator without making CI
-    // depend on a proprietary Codex installation.
-    if (process.env.CODEX_SECURITY_REFERENCE_ROOT) {
-      const validator = join(process.env.CODEX_SECURITY_REFERENCE_ROOT, 'scripts', 'validate_scan_contract.py')
-      const output = execFileSync('python', [validator, '--scan-dir', dirname(completed.reportPath)], { encoding: 'utf8' })
-      assert.equal(JSON.parse(output).status, 'valid')
-    }
+    validateReference(dirname(completed.reportPath))
   } finally { await f.cleanup() }
 })
 
@@ -660,12 +679,31 @@ test('published documentation tracks registered tools and bundled skills', async
   const skillTable = catalog.split('## The skills')[1].split('## ')[0]
   const skills = [...skillTable.matchAll(/^\| `([a-z][a-z-]+)` \|/gm)].map(match => match[1])
   assert.deepEqual(skills.sort(), [...SKILL_NAMES].sort())
+  const reference = process.env.CODEX_SECURITY_REFERENCE_ROOT
+  if (reference) assert.deepEqual(skills, (await readdir(join(reference, 'skills'))).sort())
   const pkg = JSON.parse(await readFile(new URL('package.json', root), 'utf8'))
   assert.equal(pkg.version, VERSION)
   assert.ok(pkg.files.includes('docs'))
   assert.ok(pkg.files.includes('examples'))
   assert.ok(pkg.files.includes('README.zh.md'))
   await access(new URL('README.zh.md', root))
+})
+
+test('Standard file reviews read the scoped commit, excluding local edits and deleted files', async () => {
+  const f = await fixture(true)
+  try {
+    const path = 'src/app.js'
+    await writeFile(join(f.target, path), 'const x = 2\n')
+    f.runGit('rm', 'other/other.js')
+    f.runGit('add', path)
+    f.runGit('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'snapshot')
+    const { scanId } = await f.service.startScan({ targetPath: f.target, diffTarget: 'HEAD^' }, 'standard')
+    await rm(join(f.target, path))
+    const submit = reviewedFiles => f.service.recordScanDraft({ scanId, findings: [], reviewState: { surfaces: [], reviewedFiles } })
+    await assert.rejects(submit(['other/other.js']), /reviewedFiles/)
+    assert.equal((await submit([path, path])).reviewedFileCount, 1)
+    assert.equal((await f.service.recordScanDraft({ scanId, ...draft() })).reviewedFileCount, 1)
+  } finally { await f.cleanup() }
 })
 
 test('revision-only scan derives candidate and finding anchors from the bound commit', async () => {

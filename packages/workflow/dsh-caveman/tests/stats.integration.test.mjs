@@ -54,11 +54,9 @@ test('historical usage combines stored and live sessions without counting fork h
     await old.dispose()
     const active = await ctx.agents.create({ sessionId: 'stats-active', agentOptions: { provider: 'mock', model: 'mock' } })
     await send(active.agent, 'Live session.')
-    const seed = active.agent.session.snapshotEvents()
-    await ctx.agents.create({
-      sessionId: 'stats-fork', meta: { parentSession: active.agent.session.id, isSeeded: true },
-      seed, inheritedEventCount: seed.length, agentOptions: { provider: 'mock', model: 'mock' },
-    })
+    const parent = active.agent.session.readonlyView()
+    const child = await parent.fork('stats-fork', { at: parent.seq - 1 })
+    await ctx.agents.createFromData(child, { agentOptions: { provider: 'mock', model: 'mock' } })
     await send(active.agent, '/caveman-stats --all')
     let report = active.agent.session.snapshotEvents().filter(event => event.type === 'user/message' && event.data.source.kind === 'dsh-caveman-stats').at(-1).data.content[0].text
     assert.match(report, /Sessions counted: 3/)

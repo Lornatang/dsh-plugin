@@ -19,7 +19,7 @@ import { createSecurityTools } from '../lib/tools.js'
 
 function services() {
   const calls = []
-  const provider = { inheritsParentContext: false, continuable: true, capabilities: { agentPreset: true, outputSchema: true, depthLimit: true } }
+  const provider = { inheritsParentContext: false, continuable: true, capabilities: { agentPreset: true, depthLimit: true } }
   const subagents = {
     getProvider: () => provider,
     async startActivation(spec) { calls.push(spec); return { childId: spec.childId, result: Promise.resolve({ stopReason: 'completed' }), dispose: async () => {} } },
@@ -37,7 +37,7 @@ test('DSH worker host requires an isolated preset and reserves the local child b
   await host.ensureReady()
   const parent = { id: 'parent' }
   const signal = new AbortController().signal
-  const activation = await host.start({ childId: 'child', agent: parent, signal, prompt: 'review', outputSchema: { type: 'object', properties: {} } })
+  const activation = await host.start({ childId: 'child', agent: parent, signal, prompt: 'review' })
   const definition = f.calls[0]
   assert.ok(definition.plugins.some((entry) => entry.name.endsWith('/worker-preset')))
   assert.ok(definition.plugins.some((entry) => entry.name === '@deepseek-ai/dsh-tool-registry-native'))
@@ -96,7 +96,7 @@ test('real DSH preset loader mounts the packaged worker guard and native tool re
     assert.ok(check('write'))
     assert.ok(check('run_code'))
     assert.equal(check('codex_security_worker_read'), undefined)
-    assert.equal(check('structured_output'), undefined)
+    assert.ok(check('structured_output'))
   } finally { await scope?.dispose(); await host?.dispose(); await root.fiber.dispose() }
 })
 
@@ -122,7 +122,7 @@ test('real DSH subagent registry accepts the reserved worker activation contract
     const f = services()
     host = new DshWorkerHost(runtime, f.presets)
     const activation = await host.start({ childId: 'reserved-worker', agent: parent, signal: new AbortController().signal,
-      prompt: 'review', outputSchema: { type: 'object', properties: { draftJson: { type: 'string' } }, required: ['draftJson'], additionalProperties: false } })
+      prompt: 'review' })
     assert.equal(received.parent, parent)
     assert.equal(received.childId, 'reserved-worker')
     assert.equal(received.agentPreset, 'codex-security-deep-worker-v1')
@@ -162,9 +162,6 @@ test('plugin starts an automatic scan through real DSH tools, preset and subagen
       const worker = { id: spec.childId, session }
       const scope = createScope(workerCtx, worker)
       await root.get('agentPresets').mount(scope.ctx, spec.agentPreset)
-      scope.ctx.tools.register({ name: 'structured_output', description: 'Finish', parameters: { type: 'object', properties: {} },
-        output: { schema: { type: 'object', additionalProperties: true }, render: () => [{ type: 'text', text: 'done' }] },
-        async execute(_args, exec) { exec.concludeTurn(); return { ok: true } } })
       const tools = root.get('tools')
       let step = 0
       const invoke = async (name, args) => (await tools.execute({ calls: [{ type: 'tool-call', id: name, name, arguments: JSON.stringify(args) }], agent: worker, signal: spec.signal, log: { turn: 1, step: ++step } })).results[0].result
@@ -179,10 +176,12 @@ test('plugin starts an automatic scan through real DSH tools, preset and subagen
             offset = read.value.nextOffset
           } while (offset !== null)
         }
-        await invoke('structured_output', {})
-        return { stopReason: 'completed', structured: { draftJson: JSON.stringify({ findings: [], reviewState: {
+        assert.equal('outputSchema' in spec, false)
+        const output = [{ type: 'text', text: JSON.stringify({ findings: [], reviewState: {
           completeness: 'complete', surfaces: [{ label: 'source', disposition: 'no_issue_found' }],
-        } }) } }
+        } }) }]
+        root.emit('session/event', { id: spec.childId }, { type: 'assistant/message', data: { turn: 1, step: ++step, message: { content: output } } })
+        return { stopReason: 'completed', output }
       })()
       return { childId: spec.childId, result, dispose: () => scope.dispose() }
     } }

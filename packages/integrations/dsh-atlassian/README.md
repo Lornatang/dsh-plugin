@@ -11,7 +11,7 @@ English | [中文](README.zh.md)
 
 `dsh-atlassian` connects a dsh profile to Atlassian Cloud or a self-hosted Jira and Confluence pair. Cloud mode holds an OAuth 2.1 session with the Atlassian remote MCP server and registers the tools it advertises for agent sessions; server mode registers a fixed REST tool set. It adds an Atlassian settings section and a Jira board panel to the Web client. Add or remove it with `dsh plugin --profile <name> add|remove @lornatang/dsh-atlassian`. The boundary: one connection per row, unencrypted credentials under the profile data directory, and a loopback OAuth callback.
 
-Tested with DeepSeek Harness `0.3.0-rc.4`.
+Requires DSH `>=0.4.0-alpha.1`.
 
 ## Table of Contents
 
@@ -38,7 +38,9 @@ dsh plugin --profile <name> remove @lornatang/dsh-atlassian
 
 Prebuilt tarballs are available in [GitHub Releases](https://github.com/Lornatang/dsh-plugin/releases) under tags such as `dsh-atlassian-v<version>`.
 
-`add` composes the layer into the profile: the profile's `cordis.patch.yml` gains an insert entry with row id `atlassian`, package `@lornatang/dsh-atlassian`, and the five values the shipped patch carries — `mode: cloud`, `serverName: atlassian`, `url: https://mcp.atlassian.com/v1/mcp`, `redirectPort: 3334` and `autoOpenBrowser: true`. The manifest declares `dsh.bundle.patch: ./cordis.patch.yml`, which is the declaration the reconcile step reads; `remove` deletes the entry again. Restart DSH after either command, because the profile composes its rows and its client half only at startup, then open Settings → Atlassian. Releases before 0.1.5 published this package as `@lornatang/dsh-atlassian-bridge`; add the scoped name, remove the old package from the same profile and restart once — the row, its settings and the stored credentials survive.
+`add` composes the layer into the profile: the profile's `cordis.patch.yml` gains an insert entry with row id `atlassian`, package `@lornatang/dsh-atlassian`, and the five values the shipped patch carries — `mode: cloud`, `serverName: atlassian`, `url: https://mcp.atlassian.com/v2/mcp?tools=all`, `redirectPort: 3334` and `autoOpenBrowser: true`. The manifest declares `dsh.bundle.patch: ./cordis.patch.yml`, which is the declaration the reconcile step reads; `remove` deletes the entry again. Restart DSH after either command, because the profile composes its rows and its client half only at startup, then open Settings → Atlassian. Releases before 0.1.5 published this package as `@lornatang/dsh-atlassian-bridge`; add the scoped name, remove the old package from the same profile and restart once — the row, its settings and the stored credentials survive.
+
+On upgrade, the plugin resolves the official `/v1/mcp` and `/v1/mcp/authv2` URLs to [MCP v2](https://support.atlassian.com/atlassian-ai-gateway/docs/how-to-upgrade-from-atlassian-mcp-v1-to-atlassian-mcp-v2) at connection time. Sign in once more in Settings. The v2 resource uses a separate credential file. Custom URLs, tenant-specific endpoints and self-hosted services keep their settings. The board uses [`tools=all`](https://support.atlassian.com/atlassian-ai-gateway/docs/supported-tools/) to discover the project and workflow transition tools.
 
 Cloud mode starts connecting as soon as the plugin loads. With no saved session the MCP client returns an authorization error, the callback server binds `127.0.0.1:3334`, and the Settings section shows `Authorization required` with the authorization URL as a link; the wait is bounded by `authorizationTimeoutMs` (300000 ms by default). Approving in the browser completes the exchange, the tools register and the status becomes `Connected`. If the wait expires the status becomes `Connection failed` with `authorization timed out`, and Connect starts a new attempt and opens the browser when `autoOpenBrowser` is true. A busy callback port falls back to a free one without discarding usable saved tokens; a new client registration is made if interactive authorization is later needed.
 
@@ -81,7 +83,7 @@ The profile patch carries an `atlassian` row. The shipped layer inserts it with 
 | --- | --- | --- |
 | `mode` | `cloud` | `cloud` connects to the Atlassian remote MCP server; `server` uses the self-hosted REST bridge. Saving service URLs in Settings derives this value. |
 | `serverName` | `atlassian` | Tool-name prefix (`mcp__<serverName>__…`) and the identity inside the credential file name; `[A-Za-z0-9_-]`, 1–64 characters. |
-| `url` | `https://mcp.atlassian.com/v1/mcp` | Cloud MCP endpoint. HTTPS is required unless the URL is loopback HTTP. |
+| `url` | `https://mcp.atlassian.com/v2/mcp?tools=all` | Cloud MCP endpoint. HTTPS is required unless the URL is loopback HTTP. |
 | `redirectPort` | `3334` | Loopback OAuth callback port, 0–65535; `0` binds a free port. |
 | `toolCallTimeoutMs` | `60000` | Deadline for one tool call, minimum 1. |
 | `expectedSite` | empty | When set, the settings section warns if the authorized site host differs. |
@@ -174,6 +176,6 @@ These constraints describe what the layer does not bridge and where a profile ha
 
 `npm run build` compiles the host and client and bundles `lib/client.js`. `npm run typecheck` checks both TypeScript projects, and `npm test` builds and runs the tests. After building, `npm run test:dsh` installs the tarball in a temporary DSH profile and tests the Cloud MCP bridge by default. Set `DSH_TEST_MODE=server` for the Jira and Confluence REST bridge. Combine it with `DSH_TEST_UPGRADE_FROM=legacy-fixture` to exercise credential migration. Follow the [shared DSH test setup](../../../README.md#test-against-dsh) and set `DSH_TEST_LANGUAGE` if you want a particular browser locale.
 
-`lib/` is committed and CI runs `git diff --exit-code -- lib`, so rebuild and include `lib/` with any source change. The plugin requires Node.js 22.19 or newer (`engines.node`) and `@deepseek-ai/cordis ~4.2.0`. Its `dsh-tools` and `dsh-llm` development dependencies are pinned to `0.3.0-rc.4`. The stored file is `data/atlassian-bridge-<serverName>-<first 12 hex of sha256(identity)>.json` with `version: 1`; changing the identity computation or the file naming orphans saved credentials. `tests/language.test.mjs` scans `README.md`, `CHANGELOG.md`, `NOTICE`, `src/` and `lib/` for CJK characters, so English text belongs in `README.md` and Chinese only in `README.zh.md`.
+`lib/` is committed and CI runs `git diff --exit-code -- lib`, so rebuild and include `lib/` with any source change. The plugin requires Node.js 22.19 or newer (`engines.node`) and `@deepseek-ai/cordis ~4.2.2-alpha.3`. Its `dsh-tools` and `dsh-llm` development dependencies require `>=0.4.0-alpha.1`. The stored file is `data/atlassian-bridge-<serverName>-<first 12 hex of sha256(identity)>.json` with `version: 1`; changing the identity computation or the file naming orphans saved credentials. `tests/language.test.mjs` scans `README.md`, `CHANGELOG.md`, `NOTICE`, `src/` and `lib/` for CJK characters, so English text belongs in `README.md` and Chinese only in `README.zh.md`.
 
 </details>

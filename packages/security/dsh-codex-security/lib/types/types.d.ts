@@ -97,6 +97,11 @@ export interface SourceReference {
     endLine: number;
 }
 export interface DraftSurface {
+    candidateId?: string;
+    groupedFinding?: {
+        candidateId: string;
+        summaryExcerpt: string;
+    };
     id?: string;
     label: string;
     disposition: Disposition;
@@ -122,6 +127,7 @@ export interface DraftDeferred {
     [key: string]: unknown;
 }
 export interface DraftReviewState {
+    reviewedFiles?: string[];
     completeness?: 'complete' | 'partial' | 'unknown';
     surfaces: DraftSurface[];
     explicitExclusions?: DraftExclusion[];

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0] - 2026-12-26
+
+- Require DeepSeek Harness `>=0.4.0-alpha.1`. Upgrade DSH before installing this release.
+- Align with [Codex Security 0.17.0](https://github.com/openai/codex-security/releases/tag/npm-v0.17.0) and expand the bundled catalog to 25 skills.
+- Use DSH 0.4 final replies for Deep workers and count reads delivered before the final reply.
+- Accept batched Standard file reviews, validate duplicate finding links and record instruction digests on new seals.
+
 ## [0.1.23] - 2026-12-20
 
 - Align the skill catalog with Codex Security 0.14.1. Add encryption inventory and migration planning, plus a user-only container optimization workflow requiring a compatible external CLI.

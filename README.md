@@ -1,6 +1,6 @@
 # DeepSeek Harness plugins
 
-This repository contains independently installable DeepSeek Harness bundles.
+All eight plugins require DeepSeek Harness `>=0.4.0-alpha.1` and install independently.
 For DSH Web, run `dsh plugin --profile web add <package>` and restart the Web host.
 For DSH Desktop, open the app once to initialize its profile, quit it fully, then run
 `dsh plugin --profile desktop add <package>` with the Desktop-bundled command and reopen the app.
@@ -40,6 +40,6 @@ built analyzer before testing session analysis.
 
 Run `npm run test:dsh` from a package directory after building. Set `DSH_TEST_INSTALL_DIR` to the directory containing `node_modules/@deepseek-ai/dsh` and put pnpm on `PATH`. Optionally set `DSH_TEST_VERSION` to require an exact host version. The test installs a locally packed bundle in a temporary profile. Set `CHROME_PATH` for the browser checks in Atlassian, GitHub, and Composer Predictions.
 
-CI tests DSH Web on Linux and macOS ARM64 against the same resolved version of `@deepseek-ai/dsh@next`. A new `next` version triggers all eight plugins on a `main` push or scheduled check. Otherwise, pushes and pull requests test the affected packages. Manual runs test all eight. Selected packages also have Windows or macOS Intel package checks.
+CI checks that all plugins declare the same `engines.dsh` range and resolves the latest matching npm version once. Linux and macOS ARM64 each install that host once and run the selected bundles in separate profiles. Checks sharing an OS and Node version run in one job. A failed package marks the job as failed and the runner continues with the next package. A new matching DSH version triggers all eight plugins on a `main` push or scheduled check. Otherwise, pushes and pull requests test the affected packages. Manual runs test all eight. Selected packages also have Windows or macOS Intel package checks.
 
-The development dependencies target DSH 0.3.0-rc.4, whose npm CLI requires Node.js `^24.22.3 || >=26.13.1`. The package build and unit-test minimum is Node.js 22.19. Shared test helpers live under `.github/` and stay out of the published bundles.
+The npm lockfiles pin the development packages to DSH 0.4.0-alpha.1. The DSH CLI requires Node.js `^24.22.3 || >=26.13.1`. The package build and unit-test minimum is Node.js 22.19. Build from a repository checkout. The four Web clients share [one module wrapper](scripts/bundle-client.mjs). The wrapper and the test helpers in `.github/` stay out of the published bundles.

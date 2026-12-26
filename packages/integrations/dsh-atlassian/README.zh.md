@@ -11,7 +11,7 @@ kind: "package-bundle"
 
 `dsh-atlassian` 将 dsh profile 连接到 Atlassian Cloud，或连接到一对自建 Jira、Confluence 服务。Cloud 模式与 Atlassian 远程 MCP 服务器保持 OAuth 2.1 会话，并把它向 agent 会话公布的每个工具注册进来；server 模式注册一组固定的 REST 工具。它会在 Web 客户端中加入 Atlassian 设置区与 Jira 看板面板。安装或移除使用 `dsh plugin --profile <name> add|remove @lornatang/dsh-atlassian`。边界：每行一个连接，凭据以未加密形式存放在 profile 数据目录下，OAuth 回调走回环地址。
 
-已在 DeepSeek Harness `0.3.0-rc.4` 上验证。
+需要 DSH `>=0.4.0-alpha.1`。
 
 ## 目录
 
@@ -38,7 +38,9 @@ dsh plugin --profile <name> remove @lornatang/dsh-atlassian
 
 预构建压缩包见新仓库的 [GitHub Releases](https://github.com/Lornatang/dsh-plugin/releases)，标签格式为 `dsh-atlassian-v<version>`。
 
-`add` 会把本层组合进 profile：profile 的 `cordis.patch.yml` 会增加一条 insert 记录，行 id 为 `atlassian`，包名为 `@lornatang/dsh-atlassian`，并带上随包提供的补丁中的五个值——`mode: cloud`、`serverName: atlassian`、`url: https://mcp.atlassian.com/v1/mcp`、`redirectPort: 3334` 与 `autoOpenBrowser: true`。包的 manifest 声明了 `dsh.bundle.patch: ./cordis.patch.yml`，reconcile 步骤读取的正是这条声明；`remove` 会再次删除该记录。两条命令执行后都要重启 DSH，因为 profile 只在启动时组合自己的行与客户端部分，随后打开 Settings → Atlassian。0.1.5 之前的版本以 `@lornatang/dsh-atlassian-bridge` 发布；添加带作用域的新名称、从同一 profile 删除旧包、重启一次即可——行、其设置与已保存的凭据都会保留。
+`add` 会把本层组合进 profile：profile 的 `cordis.patch.yml` 会增加一条 insert 记录，行 id 为 `atlassian`，包名为 `@lornatang/dsh-atlassian`，并带上随包提供的补丁中的五个值——`mode: cloud`、`serverName: atlassian`、`url: https://mcp.atlassian.com/v2/mcp?tools=all`、`redirectPort: 3334` 与 `autoOpenBrowser: true`。包的 manifest 声明了 `dsh.bundle.patch: ./cordis.patch.yml`，reconcile 步骤读取的正是这条声明；`remove` 会再次删除该记录。两条命令执行后都要重启 DSH，因为 profile 只在启动时组合自己的行与客户端部分，随后打开 Settings → Atlassian。0.1.5 之前的版本以 `@lornatang/dsh-atlassian-bridge` 发布；添加带作用域的新名称、从同一 profile 删除旧包、重启一次即可——行、其设置与已保存的凭据都会保留。
+
+升级后，原来的官方 `/v1/mcp` 和 `/v1/mcp/authv2` 会在连接时切换到 [MCP v2](https://support.atlassian.com/atlassian-ai-gateway/docs/how-to-upgrade-from-atlassian-mcp-v1-to-atlassian-mcp-v2)。请在设置中重新授权一次。v2 使用独立的凭据文件。自定义地址、租户专用地址和自建服务不受影响。看板通过 [`tools=all`](https://support.atlassian.com/atlassian-ai-gateway/docs/supported-tools/) 获取项目和工作流转换工具。
 
 Cloud 模式在插件加载后立即开始连接。没有已保存会话时，MCP 客户端会返回授权错误，回调服务器绑定 `127.0.0.1:3334`，设置区显示 `Authorization required` 并给出授权链接；等待时间由 `authorizationTimeoutMs` 限制（默认 300000 毫秒）。在浏览器中批准后完成交换，工具完成注册，状态变为 `Connected`。若等待超时，状态变为 `Connection failed` 并带有 `authorization timed out`，此时点击 Connect 会重新尝试，并在 `autoOpenBrowser` 为 true 时打开浏览器。回调端口被占用时会回退到空闲端口并保留可用令牌，之后需要交互式授权时会重新注册客户端。
 
@@ -81,7 +83,7 @@ profile 补丁中有一条 `atlassian` 记录。随包提供的层以 Cloud 默�
 | --- | --- | --- |
 | `mode` | `cloud` | `cloud` 连接 Atlassian 远程 MCP 服务器；`server` 使用自建 REST 桥接。在 Settings 中保存服务 URL 会推导该值。 |
 | `serverName` | `atlassian` | 工具名前缀（`mcp__<serverName>__…`）与凭据文件名中的身份标识；`[A-Za-z0-9_-]`，1–64 个字符。 |
-| `url` | `https://mcp.atlassian.com/v1/mcp` | Cloud MCP 端点。除回环 HTTP 外必须使用 HTTPS。 |
+| `url` | `https://mcp.atlassian.com/v2/mcp?tools=all` | Cloud MCP 端点。除回环 HTTP 外必须使用 HTTPS。 |
 | `redirectPort` | `3334` | 回环 OAuth 回调端口，0–65535；`0` 表示绑定空闲端口。 |
 | `toolCallTimeoutMs` | `60000` | 单次工具调用的时限，最小 1。 |
 | `expectedSite` | 空 | 设置后，若授权的站点主机与之不符，设置区给出警告。 |
@@ -174,6 +176,6 @@ Cloud 路径通过 MCP SDK 使用带 PKCE 的 OAuth 2.1：`127.0.0.1:<redirectPo
 
 `npm run build` 编译宿主和客户端，并打包 `lib/client.js`。`npm run typecheck` 检查两个 TypeScript 工程，`npm test` 构建并运行测试。构建后执行 `npm run test:dsh`，会把安装包放入临时 DSH profile，默认测试 Cloud MCP 模式。设置 `DSH_TEST_MODE=server` 可测试 Jira 和 Confluence REST 模式，再加上 `DSH_TEST_UPGRADE_FROM=legacy-fixture` 可验证凭据迁移。宿主与 Chrome 的配置方式见[共享 DSH 测试说明](../../../README.md#test-against-dsh)，可用 `DSH_TEST_LANGUAGE` 指定浏览器语言。
 
-`lib/` 已提交，CI 会执行 `git diff --exit-code -- lib`，因此任何源码改动都要重新构建并一并提交 `lib/`。插件需要 Node.js 22.19 或更新版本（`engines.node`），peer 依赖是 `@deepseek-ai/cordis ~4.2.0`。开发依赖 `dsh-tools` 和 `dsh-llm` 固定为 `0.3.0-rc.4`。存储文件为 `data/atlassian-bridge-<serverName>-<sha256(identity) 前 12 个十六进制字符>.json`，内容带 `version: 1`；修改身份计算或文件命名会让已保存的凭据失配。`tests/language.test.mjs` 会扫描 `README.md`、`CHANGELOG.md`、`NOTICE`、`src/` 与 `lib/` 中的 CJK 字符，因此英文写在 `README.md`，中文只能放在 `README.zh.md`。
+`lib/` 已提交，CI 会执行 `git diff --exit-code -- lib`，因此任何源码改动都要重新构建并一并提交 `lib/`。插件需要 Node.js 22.19 或更新版本（`engines.node`），peer 依赖是 `@deepseek-ai/cordis ~4.2.2-alpha.3`。开发依赖 `dsh-tools` 和 `dsh-llm` 要求 `>=0.4.0-alpha.1`。存储文件为 `data/atlassian-bridge-<serverName>-<sha256(identity) 前 12 个十六进制字符>.json`，内容带 `version: 1`；修改身份计算或文件命名会让已保存的凭据失配。`tests/language.test.mjs` 会扫描 `README.md`、`CHANGELOG.md`、`NOTICE`、`src/` 与 `lib/` 中的 CJK 字符，因此英文写在 `README.md`，中文只能放在 `README.zh.md`。
 
 </details>

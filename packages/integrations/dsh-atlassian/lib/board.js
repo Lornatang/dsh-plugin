@@ -48,6 +48,8 @@ export class JiraBoard {
                 throw new BoardError('not-connected', state.error || `Atlassian is not connected (${state.status})`);
             throw new BoardError('missing-tool', `Missing Jira tool: ${pattern.source}`);
         }
+        if (/^(getJiraIssue|searchJiraIssuesUsingJql)$/i.test(name) && this.#bridge.hasInput?.(name, 'view'))
+            args['view'] = 'full';
         let blocks;
         try {
             blocks = await this.#bridge.callTool(name, args, timeoutMs);
@@ -126,7 +128,7 @@ export class JiraBoard {
     }
     async transitions(key, timeoutMs) {
         const { id, epoch } = await this.#getResource();
-        const data = obj(await this.#call(/getTransitionsForJiraIssue/i, { cloudId: id, issueIdOrKey: key }, timeoutMs, epoch));
+        const data = obj(await this.#call(/^(listJiraIssueTransitions|getTransitionsForJiraIssue)$/i, { cloudId: id, issueIdOrKey: key }, timeoutMs, epoch));
         const rows = Array.isArray(data['transitions']) ? data['transitions'] : [];
         return rows.map((raw) => {
             const row = obj(raw);
@@ -137,11 +139,12 @@ export class JiraBoard {
     }
     async transition(key, transitionId, timeoutMs) {
         const { id, epoch } = await this.#getResource();
-        await this.#call(/^transitionJiraIssue$/i, { cloudId: id, issueIdOrKey: key, transition: { id: transitionId } }, timeoutMs, epoch);
+        const transition = this.#bridge.hasInput?.('transitionJiraIssue', 'transitionId') ? { transitionId } : { transition: { id: transitionId } };
+        await this.#call(/^transitionJiraIssue$/i, { cloudId: id, issueIdOrKey: key, ...transition }, timeoutMs, epoch);
     }
     async projects(timeoutMs) {
         const { id, epoch } = await this.#getResource();
-        const data = await this.#call(/getVisibleJiraProjects/i, { cloudId: id }, timeoutMs, epoch);
+        const data = await this.#call(/^(listJiraProjects|getVisibleJiraProjects)$/i, { cloudId: id }, timeoutMs, epoch);
         const rows = Array.isArray(data) ? data : Array.isArray(obj(data)['values']) ? obj(data)['values'] : [];
         return rows.map((raw) => { const row = obj(raw); return { key: val(row['key']) ?? '', name: val(row['name']) ?? val(row['key']) ?? '' }; }).filter((row) => row.key).sort((a, b) => a.key.localeCompare(b.key));
     }

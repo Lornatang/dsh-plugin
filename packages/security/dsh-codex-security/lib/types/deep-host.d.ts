@@ -4,7 +4,6 @@ interface Provider {
     continuable?: boolean;
     capabilities: {
         agentPreset?: boolean;
-        outputSchema?: boolean;
         depthLimit?: boolean;
     };
 }

@@ -1,6 +1,7 @@
 import { type ConnectionResource } from './jira-resource.js';
 export interface ToolBridge {
     rawNameMatching(pattern: RegExp): string | undefined;
+    hasInput?(name: string, field: string): boolean;
     callTool(name: string, args: Record<string, unknown>, timeoutMs?: number): Promise<readonly unknown[]>;
     snapshot?(): {
         status: string;

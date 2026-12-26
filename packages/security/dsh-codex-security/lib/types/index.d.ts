@@ -9,6 +9,7 @@ export { Config };
 export declare const version: string;
 export { SecurityService };
 export type { ConfigType };
+/** Bundled skills use single-line metadata. Only declared skills can be registered. */
 export declare function loadBundledSkills(packageRoot: string): SkillRegistration[];
 export declare function apply(ctx: PluginContext, config?: Partial<ConfigType>): void;
 declare const _default: {

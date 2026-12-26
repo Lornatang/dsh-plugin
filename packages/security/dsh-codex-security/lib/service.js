@@ -311,7 +311,7 @@ export class SecurityService {
             signal: options.signal,
         });
         options.signal?.throwIfAborted();
-        const mode = kind === 'prompt-only' ? 'prompt-only' : kind;
+        const mode = kind;
         const deep = kind === 'deep';
         const budget = deep
             ? {
@@ -390,7 +390,7 @@ export class SecurityService {
             scan: record,
             progress: record.progress,
             draft: draft
-                ? { present: true, recordedAt: draft.recordedAt, complete: draft.complete, findingsCount: draft.findings.length, surfaces: draft.input.reviewState.surfaces.length }
+                ? { present: true, recordedAt: draft.recordedAt, complete: draft.complete, findingsCount: draft.findings.length, surfaces: draft.input.reviewState.surfaces.length, reviewedFileCount: draft.input.reviewState.reviewedFiles?.length ?? 0 }
                 : { present: false },
             candidates: {
                 total: candidates.length,
@@ -480,6 +480,28 @@ export class SecurityService {
         });
         return { ok: true, scanId, progress: record.progress };
     }
+    async boundTarget(record, evidencePaths, signal) {
+        const currentTarget = await resolveTarget({
+            targetPath: record.target.rootPath,
+            includePaths: record.scope.includePaths,
+            excludePaths: record.scope.excludePaths,
+            ...(record.target.baseRevision ? { diffTarget: record.target.baseRevision } : {}),
+            workingTree: record.target.workingTree === true,
+            maxFiles: this.config.maxFiles,
+            maxFileBytes: this.config.maxFileBytes,
+            evidencePaths,
+            signal,
+        });
+        signal?.throwIfAborted();
+        if (record.managedRootIdentity) {
+            const current = sourceRootIdentity(record.target.rootPath).identity;
+            if (String(current.dev) !== record.managedRootIdentity.dev || String(current.ino) !== record.managedRootIdentity.ino)
+                throw new Error('codex-security: managed target directory changed after scan binding');
+        }
+        if (currentTarget.target.snapshotDigest !== record.target.snapshotDigest)
+            throw new Error('codex-security: target changed after scan binding; start a new scan');
+        return currentTarget;
+    }
     async recordScanDraft(args, options) {
         return this.withScanLock(requiredStr(args, 'scanId'), () => this.recordScanDraftUnlocked(args, options), args, options?.signal);
     }
@@ -514,6 +536,25 @@ export class SecurityService {
         }
         validateFindingEvidence(findings);
         assertArtifactContract('findings', buildFindingsDocument(scanId, findings));
+        const checkpoint = join(dir, 'checkpoints', 'scan-draft.json');
+        const review = draft.reviewState;
+        const standard = record.mode === 'standard' && !record.managedParent;
+        if (!standard && (review.reviewedFiles !== undefined || review.surfaces.some(s => s.groupedFinding !== undefined))) {
+            throw new Error('codex-security: reviewedFiles and groupedFinding require a Standard parent');
+        }
+        const previous = standard ? (await readJson(checkpoint))?.input.reviewState.reviewedFiles : undefined;
+        const batch = new Set(review.reviewedFiles);
+        if (batch.size) {
+            const read = this.coverageReader(await this.boundTarget(record, batch, options?.signal), 'reviewedFiles');
+            for (const file of batch) {
+                options?.signal?.throwIfAborted();
+                await read(file);
+            }
+        }
+        for (const file of previous ?? [])
+            batch.add(file);
+        if (batch.size)
+            draft.reviewState = { ...review, reviewedFiles: [...batch] };
         const stored = {
             ...(record.target.kind === 'git_diff' && !record.target.workingTree ? { boundRevisionEvidence: true } : {}),
             ...(draft.reviewState.surfaces.some((surface) => surface.sourceEvidence !== undefined) ? { coverageReferences: true } : {}),
@@ -523,7 +564,7 @@ export class SecurityService {
             input: { ...draft, scanId },
             findings: sortedFindings(findings),
         };
-        await writeJsonAtomic(join(dir, 'checkpoints', 'scan-draft.json'), stored);
+        await writeJsonAtomic(checkpoint, stored);
         const threatModel = draft.threatModel ?? record.threatModel;
         if (threatModel !== undefined)
             await writeFileAtomic(join(dir, 'threatmodel.md'), renderThreatModel(threatModel));
@@ -541,6 +582,7 @@ export class SecurityService {
             ok: true,
             scanId,
             recordedAt: stored.recordedAt,
+            reviewedFileCount: draft.reviewState.reviewedFiles?.length ?? 0,
             complete: stored.complete,
             findingsCount: stored.findings.length,
             severityCounts: counts,
@@ -886,6 +928,26 @@ export class SecurityService {
     async completeScan(args, options) {
         return this.withScanLock(requiredStr(args, 'scanId'), () => this.completeScanUnlocked(args, options), args, options?.signal);
     }
+    coverageReader(target, field) {
+        const { kind, workingTree, headRevision, revision, rootPath } = target.target;
+        const commit = kind === 'git_diff' && !workingTree ? headRevision ?? revision : undefined;
+        const inventory = new Set(commit ? target.diffFiles?.map(file => file.path) : target.files);
+        const root = commit ? undefined : sourceRootIdentity(rootPath);
+        const max = this.config.maxFileBytes;
+        return async (path) => {
+            if (!inventory.has(path))
+                throw new Error('codex-security: ' + field + ' is outside the bound inventory: ' + path);
+            const digest = target.fileDigests.get(path);
+            const bytes = commit ? await revisionFilePrefix(rootPath, commit, path, max + 1)
+                : root && digest ? readWorkerSource(root.path, path, max, root.identity, digest) : undefined;
+            if (!bytes || bytes.length > max)
+                throw new Error('codex-security: ' + field + ' is unavailable within the read limit: ' + path);
+            const source = bytes.toString('utf8');
+            if (!Buffer.from(source, 'utf8').equals(bytes))
+                throw new Error('codex-security: ' + field + ' is not UTF-8: ' + path);
+            return source;
+        };
+    }
     async verifyCoverageEvidence(target, review, coverage, signal) {
         const byPath = new Map();
         for (const [index, surface] of review.surfaces.entries()) {
@@ -901,23 +963,10 @@ export class SecurityService {
         }
         if (byPath.size === 0)
             return;
-        const revision = target.target.kind === 'git_diff' && !target.target.workingTree
-            ? target.target.headRevision ?? target.target.revision : undefined;
-        const inventory = new Set(revision ? target.diffFiles?.map((file) => file.path) : target.files);
-        const root = revision ? undefined : sourceRootIdentity(target.target.rootPath);
-        const maxBytes = this.config.maxFileBytes;
+        const read = this.coverageReader(target, 'coverage source evidence');
         for (const [path, entries] of byPath) {
             signal?.throwIfAborted();
-            const digest = target.fileDigests.get(path);
-            if (!inventory.has(path))
-                throw new Error('codex-security: coverage source evidence is outside the bound inventory: ' + path);
-            const bytes = revision ? await revisionFilePrefix(target.target.rootPath, revision, path, maxBytes + 1)
-                : root && digest ? readWorkerSource(root.path, path, maxBytes, root.identity, digest) : undefined;
-            if (!bytes || bytes.length > maxBytes)
-                throw new Error('codex-security: coverage source evidence is unavailable within the read limit: ' + path);
-            const source = bytes.toString('utf8');
-            if (!Buffer.from(source, 'utf8').equals(bytes))
-                throw new Error('codex-security: coverage source evidence is not UTF-8: ' + path);
+            const source = await read(path);
             const wanted = new Set();
             for (const { ref } of entries) {
                 for (let line = ref.startLine; line <= ref.endLine; line++)
@@ -959,25 +1008,7 @@ export class SecurityService {
             throw new Error('codex-security: draft is incomplete; record a complete draft before sealing');
         const reviewState = draft.coverageReferences ? validateDraft(draft.input).reviewState : draft.input.reviewState ?? { surfaces: [] };
         const evidencePaths = draft.coverageReferences ? new Set(reviewState.surfaces.flatMap((surface) => (surface.sourceEvidence ?? []).map((ref) => ref.path))) : undefined;
-        const currentTarget = await resolveTarget({
-            targetPath: record.target.rootPath,
-            includePaths: record.scope.includePaths,
-            excludePaths: record.scope.excludePaths,
-            ...(record.target.baseRevision ? { diffTarget: record.target.baseRevision } : {}),
-            workingTree: record.target.workingTree === true,
-            maxFiles: this.config.maxFiles,
-            maxFileBytes: this.config.maxFileBytes,
-            evidencePaths,
-            signal: options?.signal,
-        });
-        options?.signal?.throwIfAborted();
-        if (record.managedRootIdentity) {
-            const current = sourceRootIdentity(record.target.rootPath).identity;
-            if (String(current.dev) !== record.managedRootIdentity.dev || String(current.ino) !== record.managedRootIdentity.ino)
-                throw new Error('codex-security: managed target directory changed after scan binding');
-        }
-        if (currentTarget.target.snapshotDigest !== record.target.snapshotDigest)
-            throw new Error('codex-security: target changed after scan binding; start a new scan');
+        const currentTarget = await this.boundTarget(record, evidencePaths, options?.signal);
         let findings = sortedFindings(draft.findings ?? []);
         const warnings = [...record.warnings];
         let migratedDraftIds;

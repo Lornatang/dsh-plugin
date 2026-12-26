@@ -5,6 +5,8 @@ kind: "package-bundle"
 
 # @lornatang/dsh-security-audit
 
+Requires DSH `>=0.4.0-alpha.1`.
+
 English | [中文](README.zh.md)
 
 ## Summary
@@ -187,6 +189,6 @@ These limits describe what the skill needs from the profile and what its validat
 
 The [blinded review quality benchmark](benchmarks/review-quality/README.md) scores verdicts and source citations on toy state contracts. Run it from a source checkout.
 
-The package declares `@deepseek-ai/dsh-skill` (`>=0.3.0-rc.1`) and `@deepseek-ai/cordis` (`~4.2.0`) as peers, uses `yaml` to read frontmatter, and declares platform-specific Windows native bindings as optional dependencies. The skill scripts are dependency-free Node.js scripts and invoke `git` (and optionally `python3`) only as documented by the workflow.
+The package declares `@deepseek-ai/dsh-skill` (`>=0.4.0-alpha.1`) and `@deepseek-ai/cordis` (`~4.2.2-alpha.3`) as peers, uses `yaml` to read frontmatter, and declares platform-specific Windows native bindings as optional dependencies. The skill scripts are dependency-free Node.js scripts and invoke `git` (and optionally `python3`) only as documented by the workflow.
 
 </details>

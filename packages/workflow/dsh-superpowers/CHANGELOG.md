@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0 - 2026-12-26
+
+- Require DeepSeek Harness `>=0.4.0-alpha.1`. Upgrade DSH before installing this release.
+- Update the DSH skill registry and system prompt dependencies for the 0.4 host. Keep the Superpowers 7.1.0 skill set and bootstrap prompt.
+
 ## 0.1.5 - 2026-12-20
 
 - Update DSH build dependencies to 0.3.0-rc.4 and verify the installed skill provider and startup prompt. The bundled Superpowers release remains at 7.1.0.

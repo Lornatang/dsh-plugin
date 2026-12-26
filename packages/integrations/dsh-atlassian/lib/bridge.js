@@ -269,6 +269,7 @@ export class AtlassianBridge {
         // would reach an unbound callback listener and fail with an HTTP 400.
         return { status: this.#status, authorizationUrl: this.#waiting ? this.#url : undefined, site, siteMismatch: mismatch, toolCount: this.#tools.size, error: this.#error };
     }
+    hasInput(name, field) { return Object.hasOwn(this.#tools.get(name)?.inputSchema.properties ?? {}, field); }
     rawNames() { return [...this.#tools.keys()]; }
     rawNameMatching(pattern) { return this.rawNames().find((name) => pattern.test(name)); }
     async start() {
@@ -475,7 +476,7 @@ export class AtlassianBridge {
                     return { content: await this.#callTool(client, tool.name, input, this.#options.toolCallTimeoutMs, combined) };
                 },
             };
-            this.#tools.set(tool.name, { outputSchema: tool.outputSchema, dispose: this.#host.register(definition) });
+            this.#tools.set(tool.name, { inputSchema: tool.inputSchema, outputSchema: tool.outputSchema, dispose: this.#host.register(definition) });
         }
     }
     async #readSite(client, generation, signal) {

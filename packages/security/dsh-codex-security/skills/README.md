@@ -1,12 +1,15 @@
 # Codex Security Skills
 
-DSH registers the 22 bundled skills at startup. Users can invoke every skill. The model can select any skill except `optimize-container`. Cloud operations require an authenticated official integration.
+DSH registers the 25 bundled skills at startup. Users can invoke every skill. The model can select any skill except `fix-finding-multipass` and `optimize-container`. Cloud operations require an authenticated official integration.
 
 ## The skills
 
 | Skill | Use it when | Main tools |
 | --- | --- | --- |
 | `encryption-pqc-audit` | Inventory encryption dependencies and plan an interoperable migration. | Read-only project records and optional scan artifacts |
+| `chain-findings` | Group existing reports for remediation. | Saved reports and evidence |
+| `fix-finding-multipass` | Explicitly request a reviewed patch proposal. | Isolated diff and regression checks |
+| `security-references` | Locate a bundled guide or schema. | Local references and schemas |
 | `optimize-container` | Explicitly request an experimental image migration or demo. | External Codex Security CLI and a disposable Docker environment |
 | `check-skills` | Review a skill or bundle before enabling it. | Read-only file tools |
 | `threat-model-visualize` | Inspect a saved threat model and its integrity metadata. | `codex_security_get_threat_model` |

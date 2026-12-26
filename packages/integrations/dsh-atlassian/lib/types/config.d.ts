@@ -1,5 +1,6 @@
 import z from '@deepseek-ai/schemastery';
-export declare const DEFAULT_CLOUD_URL = "https://mcp.atlassian.com/v1/mcp";
+export declare const DEFAULT_CLOUD_URL = "https://mcp.atlassian.com/v2/mcp?tools=all";
+export declare function cloudEndpoint(url: string): string;
 export interface ServerConfig {
     jiraUrl: string;
     confluenceUrl: string;

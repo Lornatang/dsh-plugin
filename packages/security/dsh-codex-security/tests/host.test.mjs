@@ -33,7 +33,7 @@ test('real Cordis and DSH registries load and execute the packaged host plugin',
       assert.equal(skill?.source, 'bundled', name)
       assert.ok(skill.content.length > 100, name)
       assert.equal(skill.invocation.userInvocable, true, name)
-      assert.equal(skill.invocation.modelInvocable, name !== 'optimize-container', name)
+      assert.equal(skill.invocation.modelInvocable, !['fix-finding-multipass', 'optimize-container'].includes(name), name)
     }
     for (const name of TOOL_NAMES) assert.ok(tools.get(name), name)
 

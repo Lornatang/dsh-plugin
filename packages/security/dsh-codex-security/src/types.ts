@@ -69,10 +69,11 @@ export interface Finding {
 }
 
 export interface SourceReference { path: string; startLine: number; endLine: number }
-export interface DraftSurface { id?: string; label: string; disposition: Disposition; receiptRefs?: string[]; riskArea?: string; notes?: string; invariant?: string; sourceEvidence?: (SourceReference & { excerpt: string })[]; [key: string]: unknown }
+export interface DraftSurface { candidateId?: string; groupedFinding?: { candidateId: string; summaryExcerpt: string }; id?: string; label: string; disposition: Disposition; receiptRefs?: string[]; riskArea?: string; notes?: string; invariant?: string; sourceEvidence?: (SourceReference & { excerpt: string })[]; [key: string]: unknown }
 export interface DraftExclusion { pattern: string; reason: string; [key: string]: unknown }
 export interface DraftDeferred { id: string; reason: string; paths?: string[]; surfaceIds?: string[]; [key: string]: unknown }
 export interface DraftReviewState {
+  reviewedFiles?: string[]
   completeness?: 'complete' | 'partial' | 'unknown'
   surfaces: DraftSurface[]
   explicitExclusions?: DraftExclusion[]

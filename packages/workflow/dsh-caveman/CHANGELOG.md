@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 - 2026-12-26
+
+- Require DeepSeek Harness `>=0.4.0-alpha.1`. Upgrade DSH before installing this release.
+- Update DSH agent, tool and session dependencies. Verify that forked sessions exclude inherited usage with the DSH 0.4 session API.
+- Retain the verified Caveman 5.1.0 analyzer binaries for Linux, macOS and Windows on x64 and ARM64.
+
 ## 0.1.19 - 2026-12-20
 
 - Refresh DSH build dependencies to 0.3.0-rc.4 and update the MCP client lockfile. Keep SDK 1.2.0 because SDK 2.0.0 omits the middleware entry point used for recoverable compression.

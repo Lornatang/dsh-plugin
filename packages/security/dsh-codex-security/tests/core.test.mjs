@@ -98,7 +98,7 @@ test('apply registers the documented tool surface and bundled skills', async () 
   assert.ok(skills.some(skill => skill.name === 'encryption-pqc-audit'))
   assert.deepEqual(skills.find(skill => skill.name === 'optimize-container')?.invocation,
     { modelInvocable: false, userInvocable: true })
-  assert.deepEqual(skills.filter(skill => !skill.invocation.modelInvocable).map(skill => skill.name), ['optimize-container'])
+  assert.deepEqual(skills.filter(skill => !skill.invocation.modelInvocable).map(skill => skill.name).sort(), ['fix-finding-multipass', 'optimize-container'])
   const skillNames = skills.map((skill) => skill.name).sort()
   assert.deepEqual(skillNames, [...SKILL_NAMES].sort())
   for (const skill of skills) {

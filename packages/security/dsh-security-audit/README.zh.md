@@ -5,6 +5,8 @@ kind: "package-bundle"
 
 # @lornatang/dsh-security-audit
 
+需要 DSH `>=0.4.0-alpha.1`。
+
 [English](README.md) | 中文
 
 ## 概要
@@ -187,6 +189,6 @@ bundle 在 `package.json` 中声明一个宿主入口，通过 `cordis.patch.yml
 
 [盲测审查质量基准](benchmarks/review-quality/README.md) 使用简短的状态约束示例，衡量审查结论和源码引用的准确性。请在源代码工作副本中运行。
 
-软件包将 `@deepseek-ai/dsh-skill`（`>=0.3.0-rc.1`）与 `@deepseek-ai/cordis`（`~4.2.0`）声明为 peer 依赖，使用 `yaml` 读取 frontmatter，并将各平台的 Windows 原生绑定作为可选依赖。技能脚本是无外部依赖的 Node.js 脚本，只按工作流说明调用 `git`（以及可选的 `python3`）。
+软件包将 `@deepseek-ai/dsh-skill`（`>=0.4.0-alpha.1`）与 `@deepseek-ai/cordis`（`~4.2.2-alpha.3`）声明为 peer 依赖，使用 `yaml` 读取 frontmatter，并将各平台的 Windows 原生绑定作为可选依赖。技能脚本是无外部依赖的 Node.js 脚本，只按工作流说明调用 `git`（以及可选的 `python3`）。
 
 </details>

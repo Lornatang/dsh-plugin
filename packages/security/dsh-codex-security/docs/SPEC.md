@@ -5,7 +5,7 @@ The project provides an independent DSH implementation of a skill-driven static 
 ## Product surface
 
 - Package: `@lornatang/dsh-codex-security`; plugin and patch row: `codex-security`.
-- Host: 33 `codex_security_*` tools and 22 bundled skills. `tools` and `skills` are required Cordis services.
+- Host: 33 `codex_security_*` tools and 25 bundled skills. `tools` and `skills` are required Cordis services.
 - Client: one **Codex Security** settings section backed by local HTTP routes.
 - Scan modes: `standard`, `prompt-only`, `deep`. `codex_security_start_scan` uses the configured default; named start tools select their mode explicitly.
 - Automatic Deep dispatches isolated DSH workers, enforces concurrency, attempt, no-new and wall-clock limits, and journals recovery. A manual mode remains available.
@@ -42,4 +42,4 @@ The authenticated `GET /scans/:id/threat-model` route reads the sealed model and
 
 ## Security and scope
 
-The host uses read-only Git queries and does not build or execute the reviewed target. Automatic workers are restricted to verified, bound source reads and structured output; the DSH model provider may use the network. Explicit exports can write outside scan storage according to the configured policy. Skills instruct the agent to treat repository content as untrusted and redact secrets; these are agent-workflow requirements rather than host-enforced guarantees.
+The host uses read-only Git queries and does not build or execute the reviewed target. Automatic workers are restricted to verified, bound source reads and a final JSON reply; the DSH model provider may use the network. Explicit exports can write outside scan storage according to the configured policy. Skills instruct the agent to treat repository content as untrusted and redact secrets; these are agent-workflow requirements rather than host-enforced guarantees.

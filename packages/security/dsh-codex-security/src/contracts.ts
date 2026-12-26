@@ -160,13 +160,17 @@ export function validateFindingEvidence(findings: Finding[]): void {
 
 export function validateDraft(input: unknown): ScanDraftInput {
   if (!input || typeof input !== 'object') throw new Error('codex-security: draft must be an object')
-  const raw = input as ScanDraftInput & { coverage?: DraftReviewState }
-  if (raw.reviewState && raw.coverage && JSON.stringify(raw.reviewState) !== JSON.stringify(raw.coverage)) throw new Error('codex-security: conflicting coverage and reviewState')
-  const draft = { ...raw, reviewState: raw.reviewState ?? raw.coverage } as ScanDraftInput
+  const { coverage, ...raw } = input as ScanDraftInput & { coverage?: DraftReviewState }
+  if (raw.reviewState && coverage && JSON.stringify(raw.reviewState) !== JSON.stringify(coverage)) throw new Error('codex-security: conflicting coverage and reviewState')
+  const draft = { ...raw, reviewState: raw.reviewState ?? coverage } as ScanDraftInput
   if (!Array.isArray(draft.findings)) throw new Error('codex-security: draft.findings must be an array')
   const reviewState = (draft.reviewState ?? {}) as DraftReviewState
   if (!Array.isArray(reviewState.surfaces)) throw new Error('codex-security: draft.reviewState.surfaces must be an array')
   if (reviewState.completeness !== undefined && !['complete', 'partial', 'unknown'].includes(reviewState.completeness)) throw new Error('codex-security: invalid coverage completeness')
+  if (reviewState.reviewedFiles !== undefined && (!Array.isArray(reviewState.reviewedFiles) ||
+    reviewState.reviewedFiles.some(file => typeof file !== 'string' || !file || file.includes('\\') || file !== sanitizeRelative(file)))) {
+    throw new Error('codex-security: reviewedFiles must contain canonical relative paths')
+  }
   const ids = new Set<string>()
   let sourceReferences = 0
   for (const surface of reviewState.surfaces) {
@@ -175,6 +179,15 @@ export function validateDraft(input: unknown): ScanDraftInput {
     if (surface.id !== undefined) {
       if (!surface.id || ids.has(surface.id)) throw new Error('codex-security: coverage surface IDs must be non-empty and unique')
       ids.add(surface.id)
+    }
+    if (surface.groupedFinding !== undefined) {
+      const link = surface.groupedFinding
+      if (surface.disposition !== 'rejected' || typeof surface.candidateId !== 'string' || !surface.candidateId.trim() ||
+        typeof link?.candidateId !== 'string' || !link.candidateId.trim() || link.candidateId === surface.candidateId ||
+        typeof link.summaryExcerpt !== 'string' || !link.summaryExcerpt.trim() || Object.keys(link).length !== 2 ||
+        !draft.findings.some(f => f?.provenance?.candidateId === link.candidateId && typeof f.summary === 'string' && f.summary.includes(link.summaryExcerpt))) {
+        throw new Error('codex-security: groupedFinding must cite a different retained candidate and quote its summary')
+      }
     }
     if (surface.receiptRefs !== undefined) {
       if (!Array.isArray(surface.receiptRefs)) throw new Error('codex-security: surface.receiptRefs must be an array')
@@ -245,7 +258,7 @@ export function buildCoverage(scan: ScanRecord, reviewState: DraftReviewState, m
     if (!entry.id || !entry.reason || active.has(entry.id) || resolved.has(entry.id)) throw new Error('codex-security: invalid or duplicate resolved deferred work')
     resolved.add(entry.id)
   }
-  const { sourceDelivery: _untrustedDelivery, sourceCoverageVersion: _untrustedVersion, ...reported } = reviewState
+  const { reviewedFiles: _reviewed, sourceDelivery: _untrustedDelivery, sourceCoverageVersion: _untrustedVersion, ...reported } = reviewState
   return {
     ...reported,
     documentType: 'codex-security.coverage',

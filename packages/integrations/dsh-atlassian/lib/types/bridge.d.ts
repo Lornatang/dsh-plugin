@@ -42,6 +42,7 @@ export declare class AtlassianBridge {
     resource(): ConnectionResource | undefined;
     allowsHttpResource(url: URL): boolean;
     snapshot(): BridgeSnapshot;
+    hasInput(name: string, field: string): boolean;
     rawNames(): readonly string[];
     rawNameMatching(pattern: RegExp): string | undefined;
     start(): Promise<void>;

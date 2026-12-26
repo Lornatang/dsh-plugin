@@ -1,14 +1,14 @@
 import { AtlassianBridge } from './bridge.js';
 import { ServerBridge } from './server-bridge.js';
 import { createBoard } from './board.js';
-import { Config, configureEndpoints } from './config.js';
+import { Config, cloudEndpoint, configureEndpoints } from './config.js';
 import { registerRoutes } from './routes.js';
 import { SessionStore, sessionFileFor } from './store.js';
 export const name = 'atlassian';
 export const inject = ['tools'];
 export { Config };
 function identityFor(settings) {
-    return settings.mode === 'server' ? `server:${settings.server.jiraUrl}\0${settings.server.confluenceUrl}` : settings.url;
+    return settings.mode === 'server' ? `server:${settings.server.jiraUrl}\0${settings.server.confluenceUrl}` : cloudEndpoint(settings.url);
 }
 export function apply(ctx, config) {
     const scope = ctx;
@@ -17,7 +17,7 @@ export function apply(ctx, config) {
     const host = { register: (definition) => ctx.tools.register(definition), logger: ctx.logger };
     const bridge = config.mode === 'server'
         ? new ServerBridge(host, { serverName: config.serverName, server: config.server, store, timeoutMs: config.toolCallTimeoutMs })
-        : new AtlassianBridge(host, { serverName: config.serverName, url: config.url, redirectPort: config.redirectPort, toolCallTimeoutMs: config.toolCallTimeoutMs, expectedSite: config.expectedSite, authorizationTimeoutMs: config.authorizationTimeoutMs, autoOpenBrowser: config.autoOpenBrowser, store });
+        : new AtlassianBridge(host, { serverName: config.serverName, url: identity, redirectPort: config.redirectPort, toolCallTimeoutMs: config.toolCallTimeoutMs, expectedSite: config.expectedSite, authorizationTimeoutMs: config.authorizationTimeoutMs, autoOpenBrowser: config.autoOpenBrowser, store });
     const board = createBoard(bridge);
     const connection = {
         snapshot: () => ({ ...config.server }),

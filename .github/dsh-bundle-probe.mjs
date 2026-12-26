@@ -12,7 +12,9 @@ async function assertSkill(ctx, name, packageName) {
 
 const checks = {
   '@lornatang/dsh-codex-security': async ctx => {
-    await assertSkill(ctx, 'security-scan', 'dsh-codex-security')
+    for (const skill of ['security-scan', 'security-references', 'chain-findings', 'fix-finding-multipass']) {
+      await assertSkill(ctx, skill, 'dsh-codex-security')
+    }
     for (const tool of ['codex_security_inspect_setup', 'codex_security_start_deep_scan']) {
       assert.ok(ctx.tools.get(tool), `Missing registered tool ${tool}`)
     }

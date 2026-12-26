@@ -37,6 +37,21 @@ test('MCP initialization reports the installed Atlassian package version', async
   assert.deepEqual(hello.params.clientInfo, { name: 'dsh-atlassian', version })
 })
 
+test('Jira board uses the advertised v2 tools and input shapes across discovery pages', async (t) => {
+  const tool = (name, properties = {}) => ({ name, inputSchema: { type: 'object', properties } })
+  const { bridge, mock } = await startToolBridge(t, { toolPages: [
+    [tool('getAccessibleAtlassianResources'), tool('getJiraIssue', { view: {} })],
+    [tool('listJiraProjects'), tool('listJiraIssueTransitions'), tool('transitionJiraIssue', { transitionId: {} })],
+  ] })
+  const board = new JiraBoard(bridge)
+  await board.projects(5000)
+  await board.transitions('DEMO-1', 5000)
+  await board.detail('DEMO-1', 5000)
+  assert.equal(mock.calls.at(-1).params.arguments.view, 'full')
+  await board.transition('DEMO-1', '11', 5000)
+  assert.deepEqual(mock.calls.at(-1).params.arguments, { cloudId: 'mock-cloud-id', issueIdOrKey: 'DEMO-1', transitionId: '11' })
+})
+
 test('routes structured results from every discovery page through one validation boundary', async (t) => {
   const issue = { name: 'getJiraIssue', inputSchema: { type: 'object' }, outputSchema: {
     type: 'object', properties: { key: { type: 'string' } }, required: ['key'],
@@ -407,7 +422,7 @@ test('OAuth code with PKCE is exchanged and a saved session can refresh', async 
   const file = join(root, 'session.json')
   const tools = new Map()
   const host = { logger, register(definition) { tools.set(definition.name, definition); return () => tools.delete(definition.name) } }
-  const options = { serverName: 'atlassian', url: mock.url, redirectPort: 0, toolCallTimeoutMs: 5000, expectedSite: '', authorizationTimeoutMs: 5000, autoOpenBrowser: false }
+  const options = { serverName: 'atlassian', url: mock.url + '?tools=all', redirectPort: 0, toolCallTimeoutMs: 5000, expectedSite: '', authorizationTimeoutMs: 5000, autoOpenBrowser: false }
   let bridge = new AtlassianBridge(host, { ...options, store: new SessionStore(file) })
   try {
     await bridge.start()

@@ -1,5 +1,5 @@
 ---
-description: "An artifact-backed security review layer for a dsh profile: 33 host tools, 22 bundled skills, and a Web workbench that seal schema-validated scans, findings, coverage, and exports under the profile data directory."
+description: "An artifact-backed security review layer for a dsh profile: 33 host tools, 25 bundled skills, and a Web workbench that seal schema-validated scans, findings, coverage, and exports under the profile data directory."
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Codex Security adds a reproducible security review workflow to a dsh profile. It registers 33 `codex_security_*` host tools, 22 bundled skills, and a Codex Security section in the Web GUI that lists scans, findings, coverage, and exports. The `add` command inserts one patch row into the profile and `remove` takes it out. The bundle records and validates agent reviews and can coordinate independent Deep workers. It never executes target code, and completed scans seal immutable artifacts under the profile data directory.
+Codex Security adds a reproducible security review workflow to a dsh profile. It registers 33 `codex_security_*` host tools, 25 bundled skills, and a Codex Security section in the Web GUI that lists scans, findings, coverage, and exports. The `add` command inserts one patch row into the profile and `remove` takes it out. The bundle records and validates agent reviews and can coordinate independent Deep workers. It never executes target code, and completed scans seal immutable artifacts under the profile data directory.
 
 ## Table of Contents
 
@@ -29,7 +29,7 @@ The layer gives an agent a durable place to record a security review and gives t
 
 ### Install into a profile
 
-Verified with DSH 0.3.0-rc.4. Requires Node.js 22.19 or newer.
+Requires DSH `>=0.4.0-alpha.1`. Requires Node.js 22.19 or newer.
 
 ```text
 dsh plugin --profile <name> add @lornatang/dsh-codex-security
@@ -40,7 +40,7 @@ Prebuilt tarballs are available in [GitHub Releases](https://github.com/Lornatan
 
 The `add` command composes the layer into the profile: the profile's `cordis.patch.yml` gains an insert entry, row id `codex-security`, whose `config` starts from the bundle defaults `maxFiles: 5000`, `maxFileBytes: 1048576`, and `defaultMode: standard`; every other field takes its default from `src/config.ts`. The package manifest points `dsh.bundle.patch` at that document. The `remove` command deletes the row and leaves scans already written under the profile data directory untouched.
 
-Restart DSH after installing or removing, because the row is composed when the profile starts. On start the plugin logs `codex-security: registered 22 skills` and `codex-security: ready (state dir will resolve on first scan)`, and the Web GUI gains a Codex Security entry under Settings; profiles that do not run the Web client still receive the tools and skills.
+Restart DSH after installing or removing, because the row is composed when the profile starts. On start the plugin logs `codex-security: registered 25 skills` and `codex-security: ready (state dir will resolve on first scan)`, and the Web GUI gains a Codex Security entry under Settings; profiles that do not run the Web client still receive the tools and skills.
 
 A new profile starts with no scans. The first request that touches the store — the workbench status request or `codex_security_inspect_setup` — resolves the state directory and creates `<stateDir>/repositories/`; a scan record appears only after one of the start tools runs, and the plugin itself reviews nothing.
 
@@ -50,7 +50,7 @@ Repeated default exports receive a numbered suffix; an explicitly supplied outpu
 
 ### What you get
 
-The package owns three surfaces in the composed profile: 33 host tools, 22 skills, and one workbench section in the Web GUI. [docs/TOOLS.md](docs/TOOLS.md) documents each tool's arguments and return shape; [docs/CODEX-COMPATIBILITY.md](docs/CODEX-COMPATIBILITY.md) compares the implementation with Codex Security.
+The package owns three surfaces in the composed profile: 33 host tools, 25 skills, and one workbench section in the Web GUI. [docs/TOOLS.md](docs/TOOLS.md) documents each tool's arguments and return shape; [docs/CODEX-COMPATIBILITY.md](docs/CODEX-COMPATIBILITY.md) compares the implementation with Codex Security.
 
 - **Setup and target inspection:** `codex_security_inspect_setup`, `codex_security_inspect_target`.
 - **Scan lifecycle:** `codex_security_start_scan`, `codex_security_start_standard_scan`, `codex_security_start_prompt_only_scan`, `codex_security_start_deep_scan`, `codex_security_resume_deep_scan`, `codex_security_get_deep_scan_status`, `codex_security_get_scan_context`, `codex_security_update_scan_context`, `codex_security_update_scan_progress`.
@@ -63,7 +63,7 @@ The package owns three surfaces in the composed profile: 33 host tools, 22 skill
 - **Review and comparison:** `codex_security_list_scans`, `codex_security_get_scan`, `codex_security_compare_scans`.
 - **Export:** `codex_security_export_findings`.
 
-The plugin registers 22 skills from `skills/<name>/SKILL.md`. Users can invoke all of them. The experimental `optimize-container` workflow requires explicit user invocation and a separately installed compatible Codex Security CLI. Use `encryption-pqc-audit` for an inventory of encryption dependencies and a migration plan. See the [skill catalog](skills/README.md).
+The plugin registers 25 skills from `skills/<name>/SKILL.md`. Users can invoke all of them. `fix-finding-multipass` and `optimize-container` require explicit user invocation. The latter needs a compatible external Codex Security CLI. Use `encryption-pqc-audit` for an inventory of encryption dependencies and a migration plan. See the [skill catalog](skills/README.md).
 
 The Web GUI gains one `settings.section` row, id `codex-security`, order 41, label Codex Security, registered by this package's client half (`src/client/index.tsx`, shipped as `lib/client.js`) through `@deepseek-ai/dsh-client-ui-slots` and `@deepseek-ai/dsh-client-ui-settings`. The panel shows the version, the resolved state directory, and scan and finding counts; it lists scans with status and age, and opens the selected scan's Overview, Findings, Coverage, and Artifacts & exports panels, including a triage selector and download links for SARIF, JSON, CSV, and Markdown. The panel reads the same service through HTTP routes under `/plugins/codex-security`.
 
@@ -104,7 +104,7 @@ The bundle ships the row below, so a profile only lists what differs from it; th
 
 Call `codex_security_start_deep_scan` to start independent workers; keep the returned `recoveryClaim` private. Check `codex_security_get_deep_scan_status`, and resume with `codex_security_resume_deep_scan` after a process exits. The original session can resume without the claim; another session needs it for resume or cancellation. `workers`, `maxDiscoveryRuns`, `stopAfterNoNew`, and `maxTimeMinutes` bound orchestration. Interrupted attempts consume the run budget. The target directory identity is fixed at start; file contents are bound during the asynchronous initialization phase. The configured DSH model provider receives source text and may use the network.
 
-Automatic mode requires the local DSH `spawn` provider, agent-preset registry, native tool registry, and matching optional filesystem binary. The standard Web profile supplies the first three; profiles without them fail closed. Automatic Deep accepts repository or directory snapshots, not diffs. Use `manual: true` for the manual workflow. Workers can only read verified, bound source chunks and submit structured output. A zero-finding result requires a complete worker with accepted full-file reads; a receipt proves delivery rather than comprehension.
+Automatic mode requires the local DSH `spawn` provider, agent-preset registry, native tool registry, and matching optional filesystem binary. The standard Web profile supplies the first three; profiles without them fail closed. Automatic Deep accepts repository or directory snapshots, not diffs. Use `manual: true` for the manual workflow. Workers can only read verified, bound source chunks and return a JSON draft in the final reply. A zero-finding result requires a complete worker with accepted full-file reads; a receipt proves delivery rather than comprehension.
 
 -----
 
@@ -116,7 +116,7 @@ Automatic mode requires the local DSH `spawn` provider, agent-preset registry, n
 
 The layer is one patch row: an `insert` of id `codex-security`, package name `@lornatang/dsh-codex-security`, and three config values. Nothing is platform-gated on the host side; the manifest's `dsh.client.platform: web` scopes only the client bundle, while the host plugin registers tools and skills in any profile that injects them.
 
-Cordis must inject `tools` and `skills` before `apply` runs. `apply` builds a `SecurityService` from the resolved config and the profile patch path, then registers the 33 tools, discovers and registers the 22 bundled skills from `skills/*/SKILL.md`, and binds optional HTTP routes, each in a disposal-aware effect. The state directory is not created at startup; `ScanStore.init` creates it on the first store access.
+Cordis must inject `tools` and `skills` before `apply` runs. `apply` builds a `SecurityService` from the resolved config and the profile patch path, then registers the 33 tools, discovers and registers the 25 bundled skills from `skills/*/SKILL.md`, and binds optional HTTP routes, each in a disposal-aware effect. The state directory is not created at startup; `ScanStore.init` creates it on the first store access.
 
 A start tool resolves the target, binds revisions or diff facts, inventories reviewable files within the caps, computes a snapshot digest, and writes `scan.json` under the scan directory. Later tools append the draft, candidates, validations, attack paths, review items, and saved artifacts, with a per-scan queue serializing mutations. Completion re-resolves the target, rejects a changed digest, checks the draft and coverage contract, builds the findings, coverage, SARIF, and Markdown documents, validates the findings, coverage, and manifest documents against the bundled schemas, and writes the manifest that seals the scan.
 
@@ -168,7 +168,7 @@ SQLite OS locks serialize campaign ownership, scan mutations and index updates a
 <a id="model-experience"></a>
 ## Model Experience
 
-The profile exposes 33 host tools. Of the 22 bundled skills, 21 allow model invocation. The model receives scan data through tool results. Automatic workers receive their review prompts and the source chunks they request.
+The profile exposes 33 host tools. Of the 25 bundled skills, 23 allow model invocation. The model receives scan data through tool results. Automatic workers receive their review prompts and the source chunks they request.
 
 <a id="known-limitations-and-deferred-work"></a>
 ## Known Limitations and Deferred Work
@@ -191,6 +191,6 @@ These limits define when the layer does not fit and what it needs from the profi
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-`npm run build` removes `lib/`, compiles the host with `tsc -p tsconfig.json`, compiles the client with `tsc -p tsconfig.client.json`, and runs `node scripts/bundle-client.mjs` to wrap `lib/client.js` for the DSH module loader. `npm test` builds first and then runs `node --test tests/*.test.mjs`; `npm run typecheck` runs both compiler projects with `--noEmit`; `npm pack --dry-run` lists the published files. The package requires Node.js 22.19 or newer. The host supplies `@deepseek-ai/cordis` (~4.2.0) and `@deepseek-ai/dsh-skill` (>=0.3.0-rc.1 <0.4.0) as peer dependencies. The host integration tests use DSH 0.3.0-rc.4 packages. The compiled `lib/` output is tracked and CI checks that a rebuild leaves it unchanged, so edit `src/` and rebuild rather than patching `lib/`. Scan state under the profile's `data/codex-security` directory is user data: `index.json` is rebuildable, `scan-manifest.json` seals each completed scan, and deleting sealed files destroys the evidence the manifest describes.
+`npm run build` removes `lib/`, compiles the host with `tsc -p tsconfig.json`, compiles the client with `tsc -p tsconfig.client.json`, and runs `node ../../../scripts/bundle-client.mjs` to wrap `lib/client.js` for the DSH module loader. `npm test` builds first and then runs `node --test tests/*.test.mjs`; `npm run typecheck` runs both compiler projects with `--noEmit`; `npm pack --dry-run` lists the published files. The package requires Node.js 22.19 or newer. The host supplies `@deepseek-ai/cordis` (~4.2.2-alpha.3) and `@deepseek-ai/dsh-skill` (>=0.4.0-alpha.1) as peer dependencies. The host integration tests use DSH 0.4.0-alpha.1 packages. The compiled `lib/` output is tracked and CI checks that a rebuild leaves it unchanged, so edit `src/` and rebuild rather than patching `lib/`. Scan state under the profile's `data/codex-security` directory is user data: `index.json` is rebuildable, `scan-manifest.json` seals each completed scan, and deleting sealed files destroys the evidence the manifest describes.
 
 </details>

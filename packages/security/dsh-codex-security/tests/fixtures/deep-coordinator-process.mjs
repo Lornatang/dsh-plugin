@@ -35,9 +35,9 @@ const host = {
     const result = (async () => {
       if (mode === 'start') await new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
       for (const path of registry.list(childId)) registry.acceptRead(childId, path, await registry.read(childId, path))
-      return { stopReason: 'completed', structured: { draftJson: JSON.stringify({ findings: [], reviewState: {
+      return { stopReason: 'completed', output: [{ type: 'text', text: JSON.stringify({ findings: [], reviewState: {
         completeness: 'complete', surfaces: [{ label: 'source', disposition: 'no_issue_found' }],
-      } }) } }
+      } }) }] }
     })()
     return { childId, result, dispose: async () => {} }
   },

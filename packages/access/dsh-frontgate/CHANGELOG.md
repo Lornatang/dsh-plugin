@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0 - 2026-12-26
+
+- Require DeepSeek Harness `>=0.4.0-alpha.1`. Upgrade DSH before installing this release.
+- Update Cordis and Schemastery for DSH 0.4. Verify login, logout, file caching and idle WebSocket handling on the new host.
+
 ## 0.1.22 - 2026-12-20
 
 - Refresh the Cordis and Schemastery lockfile and verify login, logout and WebSocket forwarding on DSH 0.3.0-rc.4.

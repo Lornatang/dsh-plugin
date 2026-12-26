@@ -160,10 +160,12 @@ Submit the semantic draft for a scan: findings (ruleId/title/summary/severity/co
 | `scanId` | string | yes | Scan id returned by a codex_security_start_*_scan tool, e.g. cs_<24 hex chars>. |
 | `findings` | array | yes | Draft findings with ruleId, title, summary, severity{level,score?}, confidence{level,rationale}, locations[{path,startLine}], remediation, and optional evidence/validation/attackPath/writeup. |
 | `reviewState` | object | one of reviewState or coverage | Coverage review state: surfaces[{label,disposition,receiptRefs?}], explicitExclusions[{pattern,reason}], deferred[], openQuestions[]. |
-| `coverage` | object | one of reviewState or coverage | Codex-compatible alternative; supplied scope and mode must match the bound scan. |
+| `coverage` | object | one of reviewState or coverage | Alternative spelling of `reviewState`. Scope and mode must match the bound scan. |
 | `scope` | object | no | — |
 | `threatModel` | object | no | — |
 | `complete` | boolean | no | Mark the draft as complete when discovery and validation are finished. |
+
+For a Standard parent, `reviewState.reviewedFiles` lists repository-relative paths reviewed in this batch. The host checks each path against the bound snapshot and returns a cumulative, deduplicated `reviewedFileCount`. These paths stay in the checkpoint. A rejected duplicate surface can link to a different retained candidate with `groupedFinding`. Supply its `candidateId` and an exact `summaryExcerpt` from that finding.
 
 ### `codex_security_record_discovery_candidates`
 

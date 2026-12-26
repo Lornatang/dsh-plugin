@@ -5,6 +5,7 @@ export declare const ROUTE_PREFIX = "/plugins/codex-security";
 export declare const PRODUCER: {
     name: string;
     version: string;
+    instructionDigests: string[];
 };
 export declare const SKILL_NAMES: string[];
 export declare const TOOL_NAMES: string[];

@@ -49,6 +49,7 @@ export declare class SecurityService {
     /** Set an absolute count from the durable coordinator journal after a restart. */
     setManagedProgress(args: Json): Promise<void>;
     private updateScanProgressUnlocked;
+    private boundTarget;
     recordScanDraft(args: Json, options?: {
         workerSnapshot: WorkerSnapshot;
         signal?: AbortSignal;
@@ -68,6 +69,7 @@ export declare class SecurityService {
     private saveArtifactUnlocked;
     readArtifact(args: Json): Promise<Json>;
     completeScan(args: Json, options?: SealOptions): Promise<Json>;
+    private coverageReader;
     private verifyCoverageEvidence;
     private completeScanUnlocked;
     failScan(args: Json): Promise<Json>;

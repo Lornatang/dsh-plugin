@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { setImmediate as yieldEventLoop } from 'node:timers/promises'
 import { digestWorkerSource, readWorkerSource, sourceRootIdentity, workerSourcePath } from './secure-read.js'
+import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { TargetInfo } from './types.js'
 
 export interface WorkerSnapshot {
@@ -131,7 +132,7 @@ export class WorkerRegistry {
 
   acceptFinalStep(childId: string, position: StepPosition): void {
     const binding = this.workers.get(childId)
-    if (binding) binding.finalStep = position
+    if (binding && Number.isSafeInteger(position.turn) && Number.isSafeInteger(position.step)) binding.finalStep = position
   }
 
   async read(childId: string, path: string): Promise<string> {
@@ -216,7 +217,7 @@ interface GuardContext {
 
 /** Install in the persistent worker preset, so resumed child sessions remain confined. */
 export function installWorkerGuard(ctx: GuardContext): () => void {
-  const allowed = new Set(['codex_security_worker_read', 'codex_security_worker_list', 'structured_output'])
+  const allowed = new Set(['codex_security_worker_read', 'codex_security_worker_list'])
   return ctx.tools.guard((execution) => allowed.has(execution.name) ? undefined : 'codex-security: tool is not available to a security review worker')
 }
 
@@ -234,7 +235,8 @@ interface WorkerToolsContext {
       getAll(scope?: object): readonly Record<string, unknown>[]
     }): () => void
   }
-  on(event: string, listener: (execution: WorkerExecution, result: { isError: boolean; value?: unknown; content?: { type: string; text?: string }[] }) => void): (() => void) | undefined
+  on(event: 'session/event', listener: (session: { id: string }, event: SessionEvent) => void): () => void
+  on(event: 'tools/result', listener: (execution: WorkerExecution, result: { isError: boolean; value?: unknown; content?: { type: string; text?: string }[] }) => void): (() => void) | undefined
 }
 
 /** Register worker-only tools; ordinary agents never receive them in their tool set. */
@@ -269,15 +271,18 @@ export function registerWorkerTools(ctx: WorkerToolsContext, registry: WorkerReg
     get: (name, scope) => visibleTools(scope).find((tool) => tool.name === name),
     getAll: visibleTools,
   })
+  const offReply = ctx.on('session/event', (session, { type, data }) => {
+    if (type === 'assistant/message' && registry.has(session.id) && !data.interrupted && data.message.content.some(block => block.type === 'text' && block.text.trim())) {
+      registry.acceptFinalStep(session.id, { turn: data.turn, step: data.step })
+    }
+  })
   const off = ctx.on('tools/result', (execution, result) => {
-    if (result.isError || typeof execution.agent?.id !== 'string' || !registry.has(execution.agent.id)) return
+    if (execution.name !== 'codex_security_worker_read' || result.isError || typeof execution.agent?.id !== 'string' || !registry.has(execution.agent.id)) return
     const events = execution.agent.session?.snapshotEvents?.() ?? []
     const call = [...events].reverse().find((event) => event.type === 'tool/call' && event.data?.['callId'] === execution.callId && event.data?.['name'] === execution.name)
     const turn = call?.data?.['turn']
     const step = call?.data?.['step']
     const position = typeof turn === 'number' && Number.isSafeInteger(turn) && typeof step === 'number' && Number.isSafeInteger(step) ? { turn, step } : undefined
-    if (execution.name === 'structured_output') { if (position) registry.acceptFinalStep(execution.agent.id, position); return }
-    if (execution.name !== 'codex_security_worker_read') return
     const args = execution.arguments as { path?: unknown } | undefined
     const value = result.value as { path?: unknown; content?: unknown; offset?: unknown; nextOffset?: unknown; totalLength?: unknown } | undefined
     if (typeof args?.path !== 'string' || value?.path !== args.path || typeof value.content !== 'string') return
@@ -293,5 +298,5 @@ export function registerWorkerTools(ctx: WorkerToolsContext, registry: WorkerReg
       }
     } catch { /* A replaced, truncated or non-JSON projection is not a receipt. */ }
   })
-  return () => { off?.(); unregister() }
+  return () => { offReply(); off?.(); unregister() }
 }

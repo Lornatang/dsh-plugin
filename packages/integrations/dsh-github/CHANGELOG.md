@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0 - 2026-12-26
+
+- Require DeepSeek Harness `>=0.4.0-alpha.1`. Upgrade DSH before installing this release.
+- Update the connector for the DSH 0.4 tool registry and Cordis dependencies. Verify the settings UI, authenticated routes and encrypted credential storage.
+
 ## 0.1.19 - 2026-12-20
 
 - Update the MCP SDK to 1.32.3 and keyring to 2.1.3. Verify sign-in controls and credential storage on DSH 0.3.0-rc.4.

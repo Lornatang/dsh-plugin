@@ -18,7 +18,7 @@ Check the result of each tool operation before using it. An MCP response with `i
 
 ## Deep runtime
 
-The Deep coordinator validates scan ownership, target, scope and sandbox, and owns the transition into discovery. Workers run as isolated local DSH subagents with a restricted preset and structured output; the coordinator bounds run count and wall-clock time. Workers must use only their bound tools and must not start scans, complete scans or write canonical files.
+The Deep coordinator validates scan ownership, target, scope and sandbox, and owns the transition into discovery. Workers run as isolated local DSH subagents with a restricted preset and a JSON final reply; the coordinator bounds run count and wall-clock time. Workers must use only their bound tools and must not start scans, complete scans or write canonical files.
 
 If the coordinator cannot start a worker or the worker exits early, preserve its diagnostic and the scan's checkpoints. Do not infer that a missing capability is a permanent failure. Do not remove sandbox restrictions or broaden worker permissions to work around an error.
 

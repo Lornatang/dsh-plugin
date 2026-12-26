@@ -1,17 +1,34 @@
-import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 export const PACKAGE_NAME = '@lornatang/dsh-codex-security'
 export const PLUGIN_NAME = 'codex-security'
 export const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version
 export const ROUTE_PREFIX = '/plugins/codex-security'
-export const PRODUCER = { name: '@lornatang/dsh-codex-security', version: VERSION }
+// Hash the shipped Markdown once, in the reference contract's UTF-8 path order.
+function instructionDigest(): string {
+  const root = fileURLToPath(new URL('../', import.meta.url))
+  const files = ['skills', 'references'].flatMap(dir =>
+    readdirSync(join(root, dir), { recursive: true, withFileTypes: true })
+      .filter(file => file.isFile() && /\.md$/i.test(file.name))
+      .map(file => relative(root, join(file.parentPath, file.name)).split(sep).join('/')))
+  const hash = createHash('sha256')
+  for (const file of files.sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)))) {
+    hash.update(file).update('\0').update(createHash('sha256').update(readFileSync(join(root, file))).digest())
+  }
+  return 'sha256:' + hash.digest('hex')
+}
+
+export const PRODUCER = { name: PACKAGE_NAME, version: VERSION, instructionDigests: [instructionDigest()] }
 export const SKILL_NAMES = [
   'security-scan', 'security-diff-scan', 'deep-security-scan', 'fix-finding',
   'verify-fix', 'triage-finding', 'threat-model', 'threat-model-visualize',
   'check-skills', 'cloud-findings', 'publish-findings', 'track-findings',
   'resolve-dependency-alert', 'vulnerability-writeup', 'assess-patch-risk', 'attack-path-analysis',
   'define-security-policy', 'finding-discovery', 'propose-security-hardening', 'validation',
-  'encryption-pqc-audit', 'optimize-container',
+  'encryption-pqc-audit', 'optimize-container', 'chain-findings', 'fix-finding-multipass', 'security-references',
 ]
 export const TOOL_NAMES = [
   'codex_security_inspect_setup','codex_security_inspect_target',

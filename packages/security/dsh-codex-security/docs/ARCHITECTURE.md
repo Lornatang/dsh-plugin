@@ -30,7 +30,7 @@ The host build emits ESM and declarations to `lib/`; the client build emits Comm
 
 ## Host lifecycle
 
-The entry exports a default plugin object and named `name`, `inject`, `Config` and `apply`. Cordis must inject both `tools` and `skills` before `apply` runs. The plugin registers its tools, 22 skills with `source: bundled`, and optional HTTP routes in disposal-aware effects. The host adapter validates tool inputs and returns lossless JSON values.
+The entry exports a default plugin object and named `name`, `inject`, `Config` and `apply`. Cordis must inject both `tools` and `skills` before `apply` runs. The plugin registers its tools, 25 skills with `source: bundled`, and optional HTTP routes in disposal-aware effects. The host adapter validates tool inputs and returns lossless JSON values.
 
 ## Target binding
 
@@ -56,4 +56,4 @@ The HTTP routes and web workbench share the same service. Export paths outside t
 
 ## Automatic Deep coordination
 
-A durable journal holds the immutable target and per-file digests, deadline, run attempts and hashed recovery claim. A local fresh-context `spawn` activation uses a dedicated persistent preset whose guard permits only bounded source reads and structured output. Reads use pinned handles, verify content hashes and count coverage only after the model-facing output is accepted; symlinked source components are rejected. One complete worker must receive every bound file before a zero-finding result can be sealed. Conflicting findings and failed or interrupted workers remain visible as partial coverage. Recovery needs the original live session or the returned claim; it reconciles saved child results and counts interrupted attempts. The workflow has no hard token or monetary cap.
+A durable journal holds the immutable target and per-file digests, deadline, run attempts and hashed recovery claim. A local fresh-context `spawn` activation uses a dedicated persistent preset whose guard permits only bounded source reads. The final assistant reply carries the JSON draft. Reads use pinned handles, verify content hashes and count coverage only after the model-facing output is accepted; symlinked source components are rejected. One complete worker must receive every bound file before a zero-finding result can be sealed. Conflicting findings and failed or interrupted workers remain visible as partial coverage. Recovery needs the original live session or the returned claim; it reconciles saved child results and counts interrupted attempts. The workflow has no hard token or monetary cap.
