@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0
+## 0.1.5
 
 - Require DeepSeek Harness `>=0.4.0-alpha.1`. Upgrade DSH before installing this release.
 - Update the session and client dependencies for DSH 0.4. Verify desktop Tab, mobile Space, dismissal and saved preferences in the Web client.

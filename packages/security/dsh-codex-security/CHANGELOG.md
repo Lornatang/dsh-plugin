@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.2.0] - 2026-12-26
+## [0.1.24] - 2026-12-26
 
 - Require DeepSeek Harness `>=0.4.0-alpha.1`. Upgrade DSH before installing this release.
 - Align with [Codex Security 0.17.0](https://github.com/openai/codex-security/releases/tag/npm-v0.17.0) and expand the bundled catalog to 25 skills.

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 - 2026-12-26
+## 0.1.20 - 2026-12-26
 
 - Require DeepSeek Harness `>=0.4.0-alpha.1`. Upgrade DSH before installing this release.
 - Update the connector for the DSH 0.4 tool registry and Cordis dependencies. Verify the settings UI, authenticated routes and encrypted credential storage.

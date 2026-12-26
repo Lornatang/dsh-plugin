@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 - 2026-12-26
+## 0.1.25 - 2026-12-26
 
 - Require DeepSeek Harness `>=0.4.0-alpha.1`. Upgrade DSH before installing this release.
 - Move the default Cloud connection to [Atlassian MCP v2](https://support.atlassian.com/atlassian-ai-gateway/docs/how-to-upgrade-from-atlassian-mcp-v1-to-atlassian-mcp-v2). Sign in again in Settings after upgrading. Custom, tenant-specific and self-hosted endpoints keep their settings.

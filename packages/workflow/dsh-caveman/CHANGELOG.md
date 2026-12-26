@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 - 2026-12-26
+## 0.1.20 - 2026-12-26
 
 - Require DeepSeek Harness `>=0.4.0-alpha.1`. Upgrade DSH before installing this release.
 - Update DSH agent, tool and session dependencies. Verify that forked sessions exclude inherited usage with the DSH 0.4 session API.
