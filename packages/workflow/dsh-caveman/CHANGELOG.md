@@ -4,6 +4,7 @@
 
 - Require DeepSeek Harness `>=0.4.0-alpha.1`. Upgrade DSH before installing this release.
 - Update DSH agent, tool and session dependencies. Verify that forked sessions exclude inherited usage with the DSH 0.4 session API.
+- Recognize the DSH 0.4 `run_code` signatures for compression recovery and native recovery hints.
 - Retain the verified Caveman 5.1.0 analyzer binaries for Linux, macOS and Windows on x64 and ARM64.
 
 ## 0.1.19 - 2026-12-20

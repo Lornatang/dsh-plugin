@@ -24,8 +24,7 @@ export function recoveryIsPublished(assembly, tool) {
     if (!assembly.tools.some(entry => entry.name === 'run_code'))
         return false;
     const sdk = assembly.sections.find(section => section.name === 'tools:sdk' && section.interpolate === false)?.text ?? '';
-    return (sdk.includes('declare const tools:') && sdk.split(`\n  ${name}:`).length >= 3) ||
-        (sdk.includes('tools: Tools') && sdk.includes(`async def ${name}(`));
+    return sdk.includes('\n```ts\ntools.' + name + ': (args: ');
 }
 /** Hash and classify the prompt locally; the runtime does not receive the prompt text. */
 export function nativePrompt(prompt) {

@@ -5,6 +5,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
+import { renderToolsSdk } from '@deepseek-ai/dsh-tool-registry-ptc'
 import { nativeCall, nativePrompt, nativeSocketPath, recoveryIsPublished, registerNative } from '../lib/native.js'
 
 const unixOnly = { skip: process.platform === 'win32' }
@@ -37,8 +38,11 @@ test('native recovery hints require a published direct tool or program binding',
   const tool = { name: 'mcp__caveman__caveman_retrieve', description: 'Recover', parameters: { type: 'object', properties: {} } }
   assert.equal(recoveryIsPublished({ tools: [tool], sections: [] }, tool), true)
   assert.equal(recoveryIsPublished({ tools: [{ ...tool, description: 'different' }], sections: [] }, tool), false)
-  const sdk = `interface ToolArgsMap {\n  ${tool.name}: unknown;\n}\ninterface ToolOutputMap {\n  ${tool.name}: string;\n}\ndeclare const tools: {}`
-  assert.equal(recoveryIsPublished({ tools: [{ name: 'run_code' }], sections: [{ name: 'tools:sdk', interpolate: false, text: sdk }] }, tool), true)
+  const sdk = renderToolsSdk([{ ...tool, output: { type: 'string' } }])
+  const program = text => ({ tools: [{ name: 'run_code' }], sections: [{ name: 'tools:sdk', interpolate: false, text }] })
+  assert.equal(recoveryIsPublished(program(sdk)), true)
+  assert.equal(recoveryIsPublished(program(sdk.replace('tools.' + tool.name, 'tools.other'))), false)
+  assert.equal(recoveryIsPublished({ ...program(sdk), tools: [] }), false)
   assert.equal(recoveryIsPublished({ tools: [{ name: 'run_code' }], sections: [] }, tool), false)
 })
 

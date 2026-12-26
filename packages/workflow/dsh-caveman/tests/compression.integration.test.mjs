@@ -247,7 +247,7 @@ async function exercisePtcRecovery({ stopBeforeRecovery = false, denyRecovery = 
     }
     assert.equal(adapter.requests.length, 3, 'model can recover the compressed result through run_code')
     const system = adapter.requests[1].messages.filter(message => message.role === 'system').flatMap(message => message.content).map(block => block.text ?? '').join('\n')
-    assert.match(system, /caveman_retrieve: \{[\s\S]*?handle: string/u, 'SDK describes recovery arguments')
+    assert.match(system, /tools\.caveman_retrieve: \(args: \{\s+handle: string;[\s\S]*?\}\) => Promise<string>/u, 'SDK describes recovery arguments')
     const compressed = adapter.requests[1].messages.filter(message => message.role === 'tool').at(-1).content[0].text
     assert.ok(compressed.length < original.length / 4)
     const recovered = adapter.requests[2].messages.filter(message => message.role === 'tool').at(-1).content[0].text

@@ -222,15 +222,17 @@ function recoveryExposure(assembly, tool) {
         return { kind: 'direct' };
     const transport = assembly.tools.find(entry => entry.name === 'run_code');
     const section = assembly.sections.find(entry => entry.name === 'tools:sdk' && entry.interpolate === false);
-    if (!transport || !section || !section.text.includes(tool.description))
+    if (!transport || !section)
         return undefined;
-    const sdk = section.text;
-    const typescript = /(?:^|\n)  caveman_retrieve: \{\n    handle: string;\n    offset\?: number;\n    limit\?: number;\n    query\?: string;\n  \};(?:\n|$)/u.test(sdk) &&
-        /interface ToolOutputMap \{[\s\S]*?\n  caveman_retrieve: string;/u.test(sdk);
-    const python = /class (\w+)\(TypedDict\):\n    handle: str\n    offset: NotRequired\[int\]\n    limit: NotRequired\[int\]\n    query: NotRequired\[str\]/u.exec(sdk);
-    if (!typescript && !(python && sdk.includes(`async def caveman_retrieve(self, args: ${python[1]}) -> str:`)))
+    const signature = `tools.${tool.name}: (args: {
+  handle: string;
+  offset?: number;
+  limit?: number;
+  query?: string;
+}) => Promise<string>`;
+    if (!section.text.includes(tool.description + '\n```ts\n' + signature + '\n```'))
         return undefined;
-    return { kind: 'program', sdk, transport };
+    return { kind: 'program', sdk: section.text, transport };
 }
 /** Install recoverable compression using the middleware protocol. */
 export function registerCompression(ctx, endpoint, automatic) {
