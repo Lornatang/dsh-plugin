@@ -46,7 +46,8 @@ async function fixture(behavior = {}) {
     },
   }
   const coordinator = new DeepCoordinator(service, registry, host)
-  return { root, target, service, registry, coordinator, stats, cleanup: () => rm(root, { recursive: true, force: true }) }
+  // On Windows a canceled Git process can briefly keep its working directory busy.
+  return { root, target, service, registry, coordinator, stats, cleanup: () => rm(root, { recursive: true, force: true, maxRetries: 3 }) }
 }
 
 test('automatic Deep bounds parallelism and attempts, then seals independently complete reviews', { timeout: 60000 }, async () => {

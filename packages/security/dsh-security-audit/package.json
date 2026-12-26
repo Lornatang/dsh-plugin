@@ -43,6 +43,7 @@
     "clean": "node -e \"require('node:fs').rmSync('lib',{recursive:true,force:true})\"",
     "build": "npm run clean && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "pretest": "node ../../../scripts/check-koffi.mjs",
     "test": "npm run build && node scripts/run-tests.mjs",
     "test:dsh": "node scripts/verify-dsh.mjs",
     "prepack": "npm test"
@@ -79,8 +80,8 @@
     "registry": "https://registry.npmjs.org/"
   },
   "optionalDependencies": {
-    "@koromix/koffi-win32-arm64": "3.3.8",
-    "@koromix/koffi-win32-ia32": "3.3.8",
-    "@koromix/koffi-win32-x64": "3.3.8"
+    "@koromix/koffi-win32-arm64": "3.5.1",
+    "@koromix/koffi-win32-ia32": "3.5.1",
+    "@koromix/koffi-win32-x64": "3.5.1"
   }
 }

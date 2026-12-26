@@ -13,8 +13,11 @@ function fail(message) { throw new SafeWindowsInputError(message) }
 
 function loadWindowsApi() {
   try {
-    const native = require(`@koromix/koffi-win32-${process.arch}`)
-    if (native.version !== '3.3.8' || typeof native.load !== 'function') throw new Error('incompatible native binding')
+    const name = `@koromix/koffi-win32-${process.arch}`
+    const expected = require('../../package.json').optionalDependencies?.[name]
+    if (!expected) throw new Error('undeclared native binding')
+    const native = require(name)
+    if (native.version !== expected || typeof native.load !== 'function') throw new Error('incompatible native binding')
     const kernel = native.load('kernel32.dll')
     return {
       create: kernel.func('void * __stdcall CreateFileW(const char16_t *, uint32_t, uint32_t, void *, uint32_t, uint32_t, void *)'),

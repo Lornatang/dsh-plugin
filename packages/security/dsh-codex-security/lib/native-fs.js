@@ -1,6 +1,5 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const KOFFI_VERSION = '3.3.8';
 let koffi;
 export function getKoffi() {
     if (koffi)
@@ -8,8 +7,12 @@ export function getKoffi() {
     try {
         // Load the platform prebuild directly. The koffi wrapper's install script
         // is rejected by pnpm's default dependency-build policy in a DSH profile.
-        const native = require(`@koromix/koffi-${process.platform}-${process.arch}`);
-        if (native.version !== KOFFI_VERSION || typeof native.load !== 'function' || typeof native.errno !== 'function') {
+        const name = `@koromix/koffi-${process.platform}-${process.arch}`;
+        const expected = require('../package.json').optionalDependencies?.[name];
+        if (!expected)
+            throw new Error('undeclared native filesystem module');
+        const native = require(name);
+        if (native.version !== expected || typeof native.load !== 'function' || typeof native.errno !== 'function') {
             throw new Error('incompatible native filesystem module');
         }
         return koffi = native;

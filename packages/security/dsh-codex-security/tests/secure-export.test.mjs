@@ -8,6 +8,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { createExportValidator, writeSecureExport } from '../lib/secure-export.js'
+import { getKoffi } from '../lib/native-fs.js'
 import { gitString } from '../lib/git.js'
 import { isWithin } from '../lib/util.js'
 
@@ -28,7 +29,7 @@ test('native export prebuild loads without dependency install scripts', async ()
   for (const script of ['preinstall', 'install', 'postinstall', 'prepare']) {
     assert.equal(nativeManifest.scripts?.[script], undefined, `${nativeName} has an ${script} script`)
   }
-  const native = require(nativeName)
+  const native = getKoffi()
   assert.equal(native.version, manifest.optionalDependencies[nativeName])
   assert.equal(typeof native.load, 'function')
   assert.equal(typeof native.errno, 'function')
@@ -447,11 +448,12 @@ test('on Windows directory traversal does not require listing ancestors', { skip
 test('without the optional native package, loading works and export fails before creating paths', async () => {
   const root = await makeTemp(join(tmpdir(), 'dcs-export-no-native-'))
   try {
+    await mkdir(join(root, 'lib'))
+    await copyFile(new URL('../package.json', import.meta.url), join(root, 'package.json'))
     for (const file of ['secure-export.js', 'native-fs.js', 'util.js']) {
-      await copyFile(new URL('../lib/' + file, import.meta.url), join(root, file))
+      await copyFile(new URL('../lib/' + file, import.meta.url), join(root, 'lib', file))
     }
-    await writeFile(join(root, 'package.json'), '{"type":"module"}')
-    const script = `import { writeSecureExport } from './secure-export.js';
+    const script = `import { writeSecureExport } from './lib/secure-export.js';
       try { await writeSecureExport({ requestedOutput: ${JSON.stringify(join(root, 'missing', 'result.json'))}, requested: true, scanId: 'cs_test', extension: 'json', content: 'x', validate: async () => {} }); }
       catch (error) { process.stdout.write(error.message); }`
     const output = await run(process.execPath, ['--input-type=module', '-e', script], { cwd: root, env: { ...process.env, NODE_PATH: '' } })
