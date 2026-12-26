@@ -467,7 +467,8 @@ test("CLI and direct validation agree on branch results and diagnostics", () => 
 });
 
 test("CLI preserves generic oneOf results for custom JSON schemas", () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "validate-schema-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "validate-schema-"));
+  const directory = path.join(root, "skills", "security-audit");
   const cli = path.join(directory, "validate-findings.cjs");
   const input = path.join(directory, "findings.json");
   const branch = (kind) => ({
@@ -484,6 +485,8 @@ test("CLI preserves generic oneOf results for custom JSON schemas", () => {
     { branches: [{ properties: { kind: { const: "a" } } }, { properties: { kind: { const: "b" } } }], item: {} },
   ];
   try {
+    fs.mkdirSync(directory, { recursive: true });
+    fs.copyFileSync(path.join(__dirname, "../../package.json"), path.join(root, "package.json"));
     fs.copyFileSync(validatorPath, cli);
     for (const helper of ["bounded-input.cjs", "windows-safe-input.cjs", "validation-helpers.cjs"]) {
       fs.copyFileSync(path.join(__dirname, helper), path.join(directory, helper));
@@ -501,9 +504,9 @@ test("CLI preserves generic oneOf results for custom JSON schemas", () => {
         .map((line) => line.slice("ERROR: ".length)), expected);
     }
   } finally {
-    assert.equal(path.dirname(path.resolve(directory)), path.resolve(os.tmpdir()));
-    assert.ok(path.basename(directory).startsWith("validate-schema-"));
-    fs.rmSync(directory, { recursive: true, force: true });
+    assert.equal(path.dirname(path.resolve(root)), path.resolve(os.tmpdir()));
+    assert.ok(path.basename(root).startsWith("validate-schema-"));
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
