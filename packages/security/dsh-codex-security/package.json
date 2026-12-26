@@ -119,7 +119,7 @@
     "@koromix/koffi-linux-arm": "3.3.8",
     "@koromix/koffi-linux-arm64": "3.3.8",
     "@koromix/koffi-linux-ia32": "3.3.8",
-    "@koromix/koffi-linux-loong64": "3.3.8",
+    "@koromix/koffi-linux-loong64": "3.5.1",
     "@koromix/koffi-linux-ppc64": "3.3.8",
     "@koromix/koffi-linux-riscv64": "3.3.8",
     "@koromix/koffi-linux-x64": "3.3.8",
