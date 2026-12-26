@@ -112,7 +112,7 @@
     "@koromix/koffi-android-arm64": "3.3.8",
     "@koromix/koffi-android-x64": "3.3.8",
     "@koromix/koffi-darwin-arm64": "3.3.8",
-    "@koromix/koffi-darwin-x64": "3.3.8",
+    "@koromix/koffi-darwin-x64": "3.5.1",
     "@koromix/koffi-freebsd-arm64": "3.3.8",
     "@koromix/koffi-freebsd-ia32": "3.3.8",
     "@koromix/koffi-freebsd-x64": "3.3.8",
