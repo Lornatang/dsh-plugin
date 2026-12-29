@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.26 - 2026-12-29
 
 - Require DeepSeek Harness `>=0.4.0-rc.2` and update the development dependencies to match the rc.2 host.
 - Reopen the Jira board in browser checks when a startup dialog interrupts navigation.

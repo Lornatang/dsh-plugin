@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.21 - 2026-12-29
 
 - Require DeepSeek Harness `>=0.4.0-rc.2` and update the development dependencies to match the rc.2 host.
 - Wait for the current settings panel and its controls before each browser authorization step.
