@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix intermittent reconnect prompts after concurrent requests refresh and rotate OAuth credentials on Node.js 22.19.
+
 ## 0.1.26 - 2026-12-29
 
 - Require DeepSeek Harness `>=0.4.0-rc.2` and update the development dependencies to match the rc.2 host.

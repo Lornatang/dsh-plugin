@@ -480,6 +480,30 @@ for (const { staleUnauthorizedDelay, clientSecretBasic } of [{ staleUnauthorized
   })
 }
 
+test('a rotated token survives cancellation of the original response after cloning', async (t) => {
+  const { bridge, mock } = await startToolBridge(t, { oauth: true, rotateRefresh: true, refreshDelay: 100 })
+  await waitFor(() => bridge.snapshot().status === 'authorizing')
+  assert.equal((await fetch(bridge.snapshot().authorizationUrl)).status, 200)
+  await waitFor(() => bridge.snapshot().status === 'ready')
+
+  // Node 22.19 can cancel the original branch when the clone is collected.
+  // Trigger that outcome deterministically, only on this mock token endpoint.
+  const endpoint = new URL('/token', mock.url).href
+  const clone = Response.prototype.clone
+  t.mock.method(Response.prototype, 'clone', function () {
+    const copy = clone.call(this)
+    if (this.url === endpoint) void this.body.cancel()
+    return copy
+  })
+  mock.expire()
+  const call = () => bridge.callTool('getJiraIssue', { issueIdOrKey: 'DEMO-1' })
+  const results = await Promise.all([call(), call(), call()])
+  assert.ok(results.every(result => result.length > 0))
+  assert.equal(bridge.snapshot().status, 'ready')
+  assert.ok((await call()).length > 0)
+  assert.equal(mock.refreshes(), 1)
+})
+
 test('disconnect cancels an in-flight refresh without recreating credentials', async () => {
   const mock = await startMockMcp({ oauth: true, rotateRefresh: true, refreshDelay: 500 })
   const root = await mkdtemp(join(tmpdir(), 'atlassian-refresh-disconnect-'))

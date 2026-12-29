@@ -158,12 +158,15 @@ export class AtlassianBridge {
             // Bound the cross-process refresh lock even when toolCallTimeoutMs is huge.
             const response = await network.fetch(value, { ...init, signal: AbortSignal.timeout(Math.min(120000, Math.max(30000, this.#options.toolCallTimeoutMs))) })
             if (response.ok) {
-              const parsed = OAuthTokensSchema.omit({ issuer: true }).safeParse(await response.clone().json())
+              // On Node 22.19, collecting a clone while saving tokens can cancel
+              // the original stream. Read it once and give the SDK a fresh body.
+              const parsed = OAuthTokensSchema.omit({ issuer: true }).safeParse(await response.json())
               if (!parsed.success) throw new Error('atlassian: invalid refresh response')
               const refreshToken = init?.body instanceof URLSearchParams ? init.body.get('refresh_token') ?? undefined : undefined
               const issuer = expected?.issuer ?? this.#options.store.current.clientInformation?.issuer
               const tokens: OAuthTokens = { refresh_token: refreshToken, ...parsed.data, ...(issuer ? { issuer } : {}) }
               await this.#options.store.saveTokens(tokens, () => true, expected, lease)
+              return Response.json(parsed.data, { status: response.status })
             }
             return response
           } catch (error) {
