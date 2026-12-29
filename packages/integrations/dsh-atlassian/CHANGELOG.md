@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.27 - 2026-12-30
 
 - Fix intermittent reconnect prompts after concurrent requests refresh and rotate OAuth credentials on Node.js 22.19.
 
