@@ -13,25 +13,34 @@ export async function verifyBrowser(launchUrl, temp, serverMode = false) {
       const frame = await send('Page.captureScreenshot', { format: 'png' })
       await writeFile(join(process.env.DSH_TEST_SCREENSHOT_DIR, `${name}.png`), Buffer.from(frame.data, 'base64'))
     }
+    // Onboarding can replace the selected panel after the first click.
+    // Reopen a missing board, but leave a mounted board to finish loading.
     let clicked = false
+    let card = false
+    let nextClick = 0
     for (let i = 0; i < 300; i++) {
-      clicked = await evaluate(`(() => {
+      const state = await evaluate(`(() => {
+        const onboarding = (${dismissKnownOnboarding.toString()})();
+        if (onboarding !== 'none') return onboarding;
+        const board = document.querySelector('[data-dsh-jira-board]');
+        if (board) {
+          return [...board.querySelectorAll('[data-dsh-jira-card]')].some(node => node.textContent.includes('DEMO-1')) ? 'ready' : 'loading';
+        }
+        if (${Date.now() < nextClick}) return 'waiting';
         const hit = [...document.querySelectorAll('button,[role=button],a')].find((node) => {
+          if (!node.getClientRects().length || node.disabled) return false;
           const label = (node.getAttribute('aria-label') || node.textContent || '').trim();
           return label === 'Jira' || label.startsWith('Jira \u770b\u677f');
         });
-        if (!hit) return false; hit.click(); return true;
+        if (!hit) return 'waiting';
+        hit.click();
+        return 'clicked';
       })()`)
-      if (clicked) break
+      if (state === 'clicked') { clicked = true; nextClick = Date.now() + 1000 }
+      if (state === 'ready') { card = true; break }
       await delay(100)
     }
     assert.ok(clicked, 'Jira sidebar entry did not render')
-    let card = false
-    for (let i = 0; i < 200; i++) {
-      card = await evaluate(`!![...document.querySelectorAll('[data-dsh-jira-card]')].find((node) => node.textContent.includes('DEMO-1'))`)
-      if (card) break
-      await delay(100)
-    }
     assert.ok(card, 'mock Jira issue did not render on the board')
     await capture('jira-board')
     console.log('Chrome: Jira sidebar and mock issue card rendered.')

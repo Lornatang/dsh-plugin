@@ -85,7 +85,7 @@ test('the native coding policy reaches a real DSH model request', async () => {
     await ctx.plugin(plugin, { defaultMode: 'manual', inputCompression: false })
     const adapter = new Adapter()
     ctx.llm.registerAdapter(['mock'], adapter)
-    const agent = await ctx.agentLoop.create('native-policy-session', { provider: 'mock', model: 'mock' })
+    const { agent } = await ctx.agents.create({ sessionId: 'native-policy-session', agentOptions: { provider: 'mock', model: 'mock' } })
     agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Inspect the task.' }] }))
     await agent.whenIdle()
     assert.equal(adapter.requests.length, 1)

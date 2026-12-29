@@ -11,7 +11,7 @@ kind: "package-bundle"
 
 `dsh-atlassian` 将 dsh profile 连接到 Atlassian Cloud，或连接到一对自建 Jira、Confluence 服务。Cloud 模式与 Atlassian 远程 MCP 服务器保持 OAuth 2.1 会话，并把它向 agent 会话公布的每个工具注册进来；server 模式注册一组固定的 REST 工具。它会在 Web 客户端中加入 Atlassian 设置区与 Jira 看板面板。安装或移除使用 `dsh plugin --profile <name> add|remove @lornatang/dsh-atlassian`。边界：每行一个连接，凭据以未加密形式存放在 profile 数据目录下，OAuth 回调走回环地址。
 
-需要 DSH `>=0.4.0-alpha.1`。
+需要 DSH `>=0.4.0-rc.2`。
 
 ## 目录
 
@@ -176,6 +176,6 @@ Cloud 路径通过 MCP SDK 使用带 PKCE 的 OAuth 2.1：`127.0.0.1:<redirectPo
 
 `npm run build` 编译宿主和客户端，并打包 `lib/client.js`。`npm run typecheck` 检查两个 TypeScript 工程，`npm test` 构建并运行测试。构建后执行 `npm run test:dsh`，会把安装包放入临时 DSH profile，默认测试 Cloud MCP 模式。设置 `DSH_TEST_MODE=server` 可测试 Jira 和 Confluence REST 模式，再加上 `DSH_TEST_UPGRADE_FROM=legacy-fixture` 可验证凭据迁移。宿主与 Chrome 的配置方式见[共享 DSH 测试说明](../../../README.md#test-against-dsh)，可用 `DSH_TEST_LANGUAGE` 指定浏览器语言。
 
-`lib/` 已提交，CI 会执行 `git diff --exit-code -- lib`，因此任何源码改动都要重新构建并一并提交 `lib/`。插件需要 Node.js 22.19 或更新版本（`engines.node`），peer 依赖是 `@deepseek-ai/cordis ~4.2.2-alpha.3`。开发依赖 `dsh-tools` 和 `dsh-llm` 要求 `>=0.4.0-alpha.1`。存储文件为 `data/atlassian-bridge-<serverName>-<sha256(identity) 前 12 个十六进制字符>.json`，内容带 `version: 1`；修改身份计算或文件命名会让已保存的凭据失配。`tests/language.test.mjs` 会扫描 `README.md`、`CHANGELOG.md`、`NOTICE`、`src/` 与 `lib/` 中的 CJK 字符，因此英文写在 `README.md`，中文只能放在 `README.zh.md`。
+`lib/` 已提交，CI 会执行 `git diff --exit-code -- lib`，因此任何源码改动都要重新构建并一并提交 `lib/`。插件需要 Node.js 22.19 或更新版本（`engines.node`），peer 依赖是 `@deepseek-ai/cordis ~4.3.0`。开发依赖 `dsh-tools` 和 `dsh-llm` 要求 `>=0.4.0-rc.2`。存储文件为 `data/atlassian-bridge-<serverName>-<sha256(identity) 前 12 个十六进制字符>.json`，内容带 `version: 1`；修改身份计算或文件命名会让已保存的凭据失配。`tests/language.test.mjs` 会扫描 `README.md`、`CHANGELOG.md`、`NOTICE`、`src/` 与 `lib/` 中的 CJK 字符，因此英文写在 `README.md`，中文只能放在 `README.zh.md`。
 
 </details>

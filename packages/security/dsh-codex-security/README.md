@@ -29,7 +29,7 @@ The layer gives an agent a durable place to record a security review and gives t
 
 ### Install into a profile
 
-Requires DSH `>=0.4.0-alpha.1`. Requires Node.js 22.19 or newer.
+Requires DSH `>=0.4.0-rc.2`. Requires Node.js 22.19 or newer.
 
 ```text
 dsh plugin --profile <name> add @lornatang/dsh-codex-security
@@ -191,6 +191,6 @@ These limits define when the layer does not fit and what it needs from the profi
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-`npm run build` removes `lib/`, compiles the host with `tsc -p tsconfig.json`, compiles the client with `tsc -p tsconfig.client.json`, and runs `node ../../../scripts/bundle-client.mjs` to wrap `lib/client.js` for the DSH module loader. `npm test` builds first and then runs `node --test tests/*.test.mjs`; `npm run typecheck` runs both compiler projects with `--noEmit`; `npm pack --dry-run` lists the published files. The package requires Node.js 22.19 or newer. The host supplies `@deepseek-ai/cordis` (~4.2.2-alpha.3) and `@deepseek-ai/dsh-skill` (>=0.4.0-alpha.1) as peer dependencies. The host integration tests use DSH 0.4.0-alpha.1 packages. The compiled `lib/` output is tracked and CI checks that a rebuild leaves it unchanged, so edit `src/` and rebuild rather than patching `lib/`. Scan state under the profile's `data/codex-security` directory is user data: `index.json` is rebuildable, `scan-manifest.json` seals each completed scan, and deleting sealed files destroys the evidence the manifest describes.
+`npm run build` removes `lib/`, compiles the host with `tsc -p tsconfig.json`, compiles the client with `tsc -p tsconfig.client.json`, and runs `node ../../../scripts/bundle-client.mjs` to wrap `lib/client.js` for the DSH module loader. `npm test` builds first and then runs `node --test tests/*.test.mjs`; `npm run typecheck` runs both compiler projects with `--noEmit`; `npm pack --dry-run` lists the published files. The package requires Node.js 22.19 or newer. The host supplies `@deepseek-ai/cordis` (~4.3.0) and `@deepseek-ai/dsh-skill` (>=0.4.0-rc.2) as peer dependencies. The host integration tests use DSH 0.4.0-rc.2 packages. The compiled `lib/` output is tracked and CI checks that a rebuild leaves it unchanged, so edit `src/` and rebuild rather than patching `lib/`. Scan state under the profile's `data/codex-security` directory is user data: `index.json` is rebuildable, `scan-manifest.json` seals each completed scan, and deleting sealed files destroys the evidence the manifest describes.
 
 </details>

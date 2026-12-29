@@ -84,7 +84,7 @@ test('DSH connects the Browse MCP server, snapshots a page, and recovers its ori
     }
     const adapter = new LocalAdapter()
     ctx.llm.registerAdapter(['mock'], adapter)
-    const agent = await ctx.agentLoop.create('browse-session', { provider: 'mock', model: 'mock' })
+    const { agent } = await ctx.agents.create({ sessionId: 'browse-session', agentOptions: { provider: 'mock', model: 'mock' } })
     agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Read the fixture.' }] }))
     await agent.whenIdle()
     assert.equal(adapter.requests.length, 3, 'the model can snapshot and recover the original')

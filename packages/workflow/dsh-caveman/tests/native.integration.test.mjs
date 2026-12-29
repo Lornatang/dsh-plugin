@@ -93,7 +93,7 @@ test('the local native runtime contributes a task contract to a DSH session', { 
     }
     const adapter = new Adapter()
     ctx.llm.registerAdapter(['mock'], adapter)
-    const agent = await ctx.agentLoop.create('native-session', { provider: 'mock', model: 'mock' })
+    const { agent } = await ctx.agents.create({ sessionId: 'native-session', agentOptions: { provider: 'mock', model: 'mock' } })
     agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Fix the regression in login.' }] }))
     await agent.whenIdle()
     const text = JSON.stringify(adapter.requests[0].messages)
@@ -154,7 +154,7 @@ test('the local native runtime contributes a task contract to a DSH session', { 
         }
       }
       ctx.llm.registerAdapter(['child-mock'], new ChildAdapter())
-      const parent = await ctx.agentLoop.create('native-parent-session', { provider: 'child-mock', model: 'mock' }, { cwd: directory })
+      const { agent: parent } = await ctx.agents.create({ sessionId: 'native-parent-session', agentOptions: { provider: 'child-mock', model: 'mock' }, meta: { cwd: directory } })
       let childId
       const ended = new Promise(resolve => ctx.on('subagent/end', info => { childId = info.id; resolve() }))
       const activation = await ctx.tools.execute({ agent: parent, signal: new AbortController().signal,
@@ -188,7 +188,7 @@ test('the local native runtime contributes a task contract to a DSH session', { 
       await ctx.plugin(ToolSubagent, { provider: 'spawn', toolName: 'delegate_special', agentPreset: 'cavecrew-investigator' })
       const specialAdapter = new ChildAdapter()
       ctx.llm.registerAdapter(['special-mock'], specialAdapter)
-      const specialParent = await ctx.agentLoop.create('native-special-parent', { provider: 'special-mock', model: 'mock' }, { cwd: directory })
+      const { agent: specialParent } = await ctx.agents.create({ sessionId: 'native-special-parent', agentOptions: { provider: 'special-mock', model: 'mock' }, meta: { cwd: directory } })
       let specialId
       const specialEnded = new Promise(resolve => ctx.on('subagent/end', info => { if (info.parentSessionId === specialParent.id) { specialId = info.id; resolve() } }))
       const specialActivation = await ctx.tools.execute({ agent: specialParent, signal: new AbortController().signal,
@@ -232,7 +232,7 @@ test('the local native runtime contributes a task contract to a DSH session', { 
       }
       const reads = new ReadAdapter()
       ctx.llm.registerAdapter(['read-mock'], reads)
-      const reader = await ctx.agentLoop.create('native-read-session', { provider: 'read-mock', model: 'mock' }, { cwd: directory })
+      const { agent: reader } = await ctx.agents.create({ sessionId: 'native-read-session', agentOptions: { provider: 'read-mock', model: 'mock' }, meta: { cwd: directory } })
       reader.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Inspect the file.' }] }))
       await reader.whenIdle()
       const final = JSON.stringify(reads.requests.at(-1).messages)
@@ -245,7 +245,7 @@ test('the local native runtime contributes a task contract to a DSH session', { 
       await writeFile(path, 'sample file contents')
       const changed = new ReadAdapter(true)
       ctx.llm.registerAdapter(['changed-mock'], changed)
-      const changingReader = await ctx.agentLoop.create('native-changed-session', { provider: 'changed-mock', model: 'mock' }, { cwd: directory })
+      const { agent: changingReader } = await ctx.agents.create({ sessionId: 'native-changed-session', agentOptions: { provider: 'changed-mock', model: 'mock' }, meta: { cwd: directory } })
       changingReader.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Inspect the file.' }] }))
       await changingReader.whenIdle()
       assert.doesNotMatch(JSON.stringify(changed.requests.at(-1).messages), /Current observation already exists/u, 'a changed file is never treated as current')
@@ -258,7 +258,7 @@ test('the local native runtime contributes a task contract to a DSH session', { 
         await utimes(path, fixedTime, fixedTime)
       })
       ctx.llm.registerAdapter(['stale-mock'], stale)
-      const staleReader = await ctx.agentLoop.create('native-stale-session', { provider: 'stale-mock', model: 'mock' }, { cwd: directory })
+      const { agent: staleReader } = await ctx.agents.create({ sessionId: 'native-stale-session', agentOptions: { provider: 'stale-mock', model: 'mock' }, meta: { cwd: directory } })
       staleReader.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Inspect the file.' }] }))
       await staleReader.whenIdle()
       assert.equal((await stat(path)).size, Buffer.byteLength(originalContent))
@@ -266,20 +266,20 @@ test('the local native runtime contributes a task contract to a DSH session', { 
       assert.doesNotMatch(JSON.stringify(stale.requests.at(-1).messages), /Current observation already exists/u, 'equal size and timestamp cannot make changed bytes current')
       const windows = new ReadAdapter(false, undefined, true)
       ctx.llm.registerAdapter(['window-mock'], windows)
-      const windowReader = await ctx.agentLoop.create('native-window-session', { provider: 'window-mock', model: 'mock' }, { cwd: directory })
+      const { agent: windowReader } = await ctx.agents.create({ sessionId: 'native-window-session', agentOptions: { provider: 'window-mock', model: 'mock' }, meta: { cwd: directory } })
       windowReader.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Inspect the file.' }] }))
       await windowReader.whenIdle()
       assert.doesNotMatch(JSON.stringify(windows.requests.at(-1).messages), /Current observation already exists/u, 'a different read window is not the earlier observation')
       const denied = new ReadAdapter()
       ctx.llm.registerAdapter(['denied-mock'], denied)
-      const deniedReader = await ctx.agentLoop.create('native-denied-session', { provider: 'denied-mock', model: 'mock' }, { cwd: directory })
+      const { agent: deniedReader } = await ctx.agents.create({ sessionId: 'native-denied-session', agentOptions: { provider: 'denied-mock', model: 'mock' }, meta: { cwd: directory } })
       deniedReader.ctx.get('tools').restrict({ deny: ['mcp__caveman__caveman_retrieve'] })
       deniedReader.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Inspect the file.' }] }))
       await deniedReader.whenIdle()
       assert.doesNotMatch(JSON.stringify(denied.requests.at(-1).messages), /Current observation already exists/u, 'a recovery-restricted model gets no unusable handle')
       const tampered = new ReadAdapter(false, async () => { if (savedRunState) await writeFile(runFile, savedRunState) })
       ctx.llm.registerAdapter(['tamper-mock'], tampered)
-      const tamperedReader = await ctx.agentLoop.create('native-tamper-session', { provider: 'tamper-mock', model: 'mock' }, { cwd: directory })
+      const { agent: tamperedReader } = await ctx.agents.create({ sessionId: 'native-tamper-session', agentOptions: { provider: 'tamper-mock', model: 'mock' }, meta: { cwd: directory } })
       tamperedReader.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Inspect the file.' }] }))
       await tamperedReader.whenIdle()
       assert.ok(savedRunState, 'the runtime identity changed during the first tool call')

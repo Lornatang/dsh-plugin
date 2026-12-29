@@ -11,7 +11,7 @@ English | [中文](README.zh.md)
 
 `dsh-atlassian` connects a dsh profile to Atlassian Cloud or a self-hosted Jira and Confluence pair. Cloud mode holds an OAuth 2.1 session with the Atlassian remote MCP server and registers the tools it advertises for agent sessions; server mode registers a fixed REST tool set. It adds an Atlassian settings section and a Jira board panel to the Web client. Add or remove it with `dsh plugin --profile <name> add|remove @lornatang/dsh-atlassian`. The boundary: one connection per row, unencrypted credentials under the profile data directory, and a loopback OAuth callback.
 
-Requires DSH `>=0.4.0-alpha.1`.
+Requires DSH `>=0.4.0-rc.2`.
 
 ## Table of Contents
 
@@ -176,6 +176,6 @@ These constraints describe what the layer does not bridge and where a profile ha
 
 `npm run build` compiles the host and client and bundles `lib/client.js`. `npm run typecheck` checks both TypeScript projects, and `npm test` builds and runs the tests. After building, `npm run test:dsh` installs the tarball in a temporary DSH profile and tests the Cloud MCP bridge by default. Set `DSH_TEST_MODE=server` for the Jira and Confluence REST bridge. Combine it with `DSH_TEST_UPGRADE_FROM=legacy-fixture` to exercise credential migration. Follow the [shared DSH test setup](../../../README.md#test-against-dsh) and set `DSH_TEST_LANGUAGE` if you want a particular browser locale.
 
-`lib/` is committed and CI runs `git diff --exit-code -- lib`, so rebuild and include `lib/` with any source change. The plugin requires Node.js 22.19 or newer (`engines.node`) and `@deepseek-ai/cordis ~4.2.2-alpha.3`. Its `dsh-tools` and `dsh-llm` development dependencies require `>=0.4.0-alpha.1`. The stored file is `data/atlassian-bridge-<serverName>-<first 12 hex of sha256(identity)>.json` with `version: 1`; changing the identity computation or the file naming orphans saved credentials. `tests/language.test.mjs` scans `README.md`, `CHANGELOG.md`, `NOTICE`, `src/` and `lib/` for CJK characters, so English text belongs in `README.md` and Chinese only in `README.zh.md`.
+`lib/` is committed and CI runs `git diff --exit-code -- lib`, so rebuild and include `lib/` with any source change. The plugin requires Node.js 22.19 or newer (`engines.node`) and `@deepseek-ai/cordis ~4.3.0`. Its `dsh-tools` and `dsh-llm` development dependencies require `>=0.4.0-rc.2`. The stored file is `data/atlassian-bridge-<serverName>-<first 12 hex of sha256(identity)>.json` with `version: 1`; changing the identity computation or the file naming orphans saved credentials. `tests/language.test.mjs` scans `README.md`, `CHANGELOG.md`, `NOTICE`, `src/` and `lib/` for CJK characters, so English text belongs in `README.md` and Chinese only in `README.zh.md`.
 
 </details>

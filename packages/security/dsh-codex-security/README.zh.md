@@ -29,7 +29,7 @@ Codex Security 为 dsh profile 增加一套可复现的安全审查流程。它�
 
 ### 安装到 profile
 
-需要 DSH `>=0.4.0-alpha.1`。需要 Node.js 22.19 或更新版本。
+需要 DSH `>=0.4.0-rc.2`。需要 Node.js 22.19 或更新版本。
 
 ```text
 dsh plugin --profile <name> add @lornatang/dsh-codex-security
@@ -191,6 +191,6 @@ SQLite 操作系统锁跨进程串行化协调器归属、扫描修改与索引�
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>
 
-`npm run build` 先删除 `lib/`，用 `tsc -p tsconfig.json` 编译 host，用 `tsc -p tsconfig.client.json` 编译客户端，再运行 `node ../../../scripts/bundle-client.mjs` 把 `lib/client.js` 封装为 DSH 模块加载器格式。`npm test` 先构建，再运行 `node --test tests/*.test.mjs`；`npm run typecheck` 用 `--noEmit` 运行两个编译项目；`npm pack --dry-run` 列出发布文件。包要求 Node.js 22.19 或更新版本。宿主提供 `@deepseek-ai/cordis`（~4.2.2-alpha.3）和 `@deepseek-ai/dsh-skill`（>=0.4.0-alpha.1）作为 peer 依赖。宿主集成测试使用 DSH 0.4.0-alpha.1 的包。编译后的 `lib/` 已纳入版本管理，CI 会检查重新构建后它保持不变，因此应修改 `src/` 后重新构建，而不是直接改 `lib/`。profile 的 `data/codex-security` 目录下的扫描状态属于用户数据：`index.json` 可重建，`scan-manifest.json` 封存每次完成的扫描，删除已封存文件会破坏 manifest 所描述的证据。
+`npm run build` 先删除 `lib/`，用 `tsc -p tsconfig.json` 编译 host，用 `tsc -p tsconfig.client.json` 编译客户端，再运行 `node ../../../scripts/bundle-client.mjs` 把 `lib/client.js` 封装为 DSH 模块加载器格式。`npm test` 先构建，再运行 `node --test tests/*.test.mjs`；`npm run typecheck` 用 `--noEmit` 运行两个编译项目；`npm pack --dry-run` 列出发布文件。包要求 Node.js 22.19 或更新版本。宿主提供 `@deepseek-ai/cordis`（~4.3.0）和 `@deepseek-ai/dsh-skill`（>=0.4.0-rc.2）作为 peer 依赖。宿主集成测试使用 DSH 0.4.0-rc.2 的包。编译后的 `lib/` 已纳入版本管理，CI 会检查重新构建后它保持不变，因此应修改 `src/` 后重新构建，而不是直接改 `lib/`。profile 的 `data/codex-security` 目录下的扫描状态属于用户数据：`index.json` 可重建，`scan-manifest.json` 封存每次完成的扫描，删除已封存文件会破坏 manifest 所描述的证据。
 
 </details>

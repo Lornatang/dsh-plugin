@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Require DeepSeek Harness `>=0.4.0-rc.2` and update the development dependencies to match the rc.2 host.
+
 ## [0.1.24] - 2026-12-26
 
 - Require DeepSeek Harness `>=0.4.0-alpha.1`. Upgrade DSH before installing this release.

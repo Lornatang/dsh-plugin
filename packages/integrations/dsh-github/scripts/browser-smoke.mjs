@@ -5,12 +5,19 @@ import { dismissKnownOnboarding, withTestBrowser } from '../../../../.github/bro
 
 export async function verifyBrowser(launchUrl, temp) {
   await withTestBrowser(launchUrl, temp, async ({ send, evaluate }) => {
-    const openGithubSettings = async () => {
+    // A late onboarding dialog can unmount the panel. Check and act on the
+    // same render, reopening settings only while the panel is absent.
+    const inSettings = async (description, step) => {
       for (let i = 0; i < 300; i++) {
         const action = await evaluate(`(() => {
           const onboarding = (${dismissKnownOnboarding.toString()})();
           if (onboarding !== 'none') return { kind: onboarding };
-          if (document.querySelector('[data-dsh-github-settings]')) return { kind: 'ready' };
+          const root = document.querySelector('[data-dsh-github-settings]');
+          if (root) {
+            const button = label => [...root.querySelectorAll('button')].find(node => node.textContent.trim() === label);
+            const result = (${step.toString()})(root, button);
+            return result ? { kind: 'ready', result } : { kind: 'waiting' };
+          }
           const visible = (node) => { const r = node.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight; };
           const github = [...document.querySelectorAll('button,[role=button],a,li')].find((node) => visible(node) && (node.textContent || '').trim() === 'GitHub');
           if (github) { github.click(); return { kind: 'selected' }; }
@@ -21,7 +28,7 @@ export async function verifyBrowser(launchUrl, temp) {
           if (account.getAttribute('aria-expanded') === 'true') return { kind: 'waiting' };
           const r = account.getBoundingClientRect(); return { kind: 'account', x: r.x + r.width / 2, y: r.y + r.height / 2 };
         })()`)
-        if (action.kind === 'ready') return
+        if (action.kind === 'ready') return action.result
         if (action.kind === 'account') {
           await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, x: action.x, y: action.y })
           await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, x: action.x, y: action.y })
@@ -29,20 +36,14 @@ export async function verifyBrowser(launchUrl, temp) {
         await delay(action.kind === 'account' ? 300 : 100)
       }
       const detail = await evaluate(`(() => ({ buttons: [...document.querySelectorAll('button,[role=button],a,[role=menuitem]')].map(n => ({ text:(n.textContent || '').trim().slice(0,50), aria:n.getAttribute('aria-label'), title:n.getAttribute('title'), expanded:n.getAttribute('aria-expanded') })).filter(v => v.text || v.aria || v.title).slice(-60), dialogs: [...document.querySelectorAll('[role=dialog]')].map(n => ({ text:n.innerText.slice(0,300), hidden:n.getAttribute('aria-hidden') })) }))()`)
-      throw new Error(`GitHub settings did not open: ${JSON.stringify(detail)}`)
+      throw new Error(`Timed out waiting for ${description}: ${JSON.stringify(detail)}`)
     }
-    let ready = false
-    for (let i = 0; i < 100; i++) {
-      await openGithubSettings()
-      ready = await evaluate(`(document.querySelector('[data-dsh-github-settings] [role=status]')?.textContent || '').includes('Connected') && !!document.querySelector('[data-dsh-github-settings] #dsg-token')`)
-      if (ready) break
-      await delay(100)
-    }
-    assert.ok(ready, 'GitHub connection UI did not render')
-    const panel = await evaluate(`document.querySelector('[data-dsh-github-settings]').innerText`)
+    const panel = await inSettings('connected GitHub controls', (root, button) => {
+      if (!root.querySelector('[role=status]')?.textContent.includes('Connected') ||
+          !root.querySelector('#dsg-token') || !button('Connect with GitHub')) return
+      return root.innerText
+    })
     assert.ok(panel.includes('Connected'), 'GitHub status must be in English')
-    const browserButton = await evaluate(`[...document.querySelectorAll('[data-dsh-github-settings] button')].some((node) => node.textContent.trim() === 'Connect with GitHub')`)
-    assert.ok(browserButton, 'A browser authorization action must be available')
     assert.ok(panel.includes('Connect with GitHub CLI'), 'GitHub action must be in English')
     assert.doesNotMatch(panel, /[\u3400-\u9fff]/u, 'GitHub settings must be in English')
     await evaluate(`(() => {
@@ -63,35 +64,28 @@ export async function verifyBrowser(launchUrl, temp) {
         }
         return realFetch(input, init);
       };
-      [...document.querySelectorAll('[data-dsh-github-settings] button')].find((node) => node.textContent.trim() === 'Refresh status').click();
     })()`)
-    let enabled = false
-    for (let i = 0; i < 50; i++) {
-      // DSH can show its preview notice after the settings panel has opened.
-      await openGithubSettings()
-      enabled = await evaluate(`(() => { const root = document.querySelector('[data-dsh-github-settings]'); if (!root) return false; const button = [...root.querySelectorAll('button')].find((node) => node.textContent.trim() === 'Connect with GitHub'); return !!button && !button.disabled && root.innerText.includes('additional permissions: workflow'); })()`)
-      if (enabled) break
-      await delay(100)
-    }
-    assert.ok(enabled, 'Browser authorization must be enabled when configured')
-    assert.ok(await evaluate(`(document.querySelector('[data-dsh-github-settings]')?.innerText || '').includes('additional permissions: workflow')`), 'Required GitHub scopes must be shown before reauthorization')
-    await evaluate(`[...document.querySelectorAll('[data-dsh-github-settings] button')].find((node) => node.textContent.trim() === 'Connect with GitHub').click()`)
-    let authorizing = false
-    for (let i = 0; i < 50; i++) {
-      authorizing = await evaluate(`(document.querySelector('[data-dsh-github-settings]')?.innerText || '').includes('ABCD-EFGH')`)
-      if (authorizing) break
-      await delay(100)
-    }
-    assert.ok(authorizing, 'The one-time GitHub verification code must be visible')
-    assert.equal(await evaluate(`window.__githubBrowserTest.opened`), 'https://github.com/login/device')
-    await evaluate(`[...document.querySelectorAll('[data-dsh-github-settings] button')].find((node) => node.textContent.trim() === 'Cancel').click()`)
-    let cancelled = false
-    for (let i = 0; i < 50; i++) {
-      cancelled = await evaluate(`(document.querySelector('[data-dsh-github-settings] [role=status]')?.textContent || '').includes('Not connected')`)
-      if (cancelled) break
-      await delay(100)
-    }
-    assert.ok(cancelled, 'Cancelling browser authorization must return to the idle state')
+    await inSettings('status refresh', (_root, button) => {
+      const refresh = button('Refresh status')
+      if (!refresh || refresh.disabled) return
+      refresh.click()
+      return true
+    })
+    await inSettings('enabled authorization with required workflow scope', (root, button) => {
+      const connect = button('Connect with GitHub')
+      if (!connect || connect.disabled || !root.innerText.includes('additional permissions: workflow')) return
+      connect.click()
+      return true
+    })
+    const opened = await inSettings('verification code and cancel action', (root, button) => {
+      const cancel = button('Cancel')
+      if (!cancel || cancel.disabled || !root.innerText.includes('ABCD-EFGH')) return
+      cancel.click()
+      return { url: window.__githubBrowserTest.opened }
+    })
+    assert.equal(opened.url, 'https://github.com/login/device')
+    await inSettings('idle status after cancellation', root =>
+      root.querySelector('[role=status]')?.textContent.includes('Not connected'))
     await evaluate(`window.__githubBrowserTest.restore()`)
     if (process.env.DSH_TEST_SCREENSHOT) {
       const screenshot = await send('Page.captureScreenshot', { format: 'png' })

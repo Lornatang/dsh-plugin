@@ -5,7 +5,7 @@ kind: "package-bundle"
 
 # @lornatang/dsh-frontgate
 
-需要 DSH `>=0.4.0-alpha.1`。
+需要 DSH `>=0.4.0-rc.2`。
 
 [English](README.md) | 中文
 

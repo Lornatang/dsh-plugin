@@ -115,7 +115,7 @@ async function exerciseRecovery(stopBeforeRecovery, denyRecovery = false, failRe
     }))
     const adapter = new LocalAdapter(stopBeforeRecovery ? () => service.stop() : undefined)
     ctx.llm.registerAdapter(['mock'], adapter)
-    const agent = await ctx.agentLoop.create('compression-session', { provider: 'mock', model: 'mock' })
+    const { agent } = await ctx.agents.create({ sessionId: 'compression-session', agentOptions: { provider: 'mock', model: 'mock' } })
     if (denyRecovery) agent.ctx.get('tools').restrict({ deny: ['caveman_retrieve'] })
     let restoreFailed = false
     if (failRestoreOnce) {
@@ -235,7 +235,7 @@ async function exercisePtcRecovery({ stopBeforeRecovery = false, denyRecovery = 
     })
     const adapter = new PtcAdapter()
     ctx.llm.registerAdapter(['mock'], adapter)
-    agent = await ctx.agentLoop.create('ptc-compression-session', { provider: 'mock', model: 'mock' })
+    agent = (await ctx.agents.create({ sessionId: 'ptc-compression-session', agentOptions: { provider: 'mock', model: 'mock' } })).agent
     if (denyRecovery) agent.ctx.get('tools').restrict({ deny: ['caveman_retrieve'] })
     agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Read the sample.' }] }))
     await agent.whenIdle()
@@ -336,7 +336,7 @@ test('multiple tool-result text blocks remain separate and recoverable', { skip:
     }))
     const adapter = new MultiAdapter()
     ctx.llm.registerAdapter(['mock'], adapter)
-    const agent = await ctx.agentLoop.create('multi-compression-session', { provider: 'mock', model: 'mock' })
+    const { agent } = await ctx.agents.create({ sessionId: 'multi-compression-session', agentOptions: { provider: 'mock', model: 'mock' } })
     agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Read the sample.' }] }))
     await agent.whenIdle()
     assert.equal(adapter.requests.length, 4, 'both original blocks can be recovered after the runtime stops')
@@ -418,7 +418,7 @@ test('multiple tool results share an optimization request', { skip: !proxyBinary
     }))
     const adapter = new BatchAdapter()
     ctx.llm.registerAdapter(['mock'], adapter)
-    const agent = await ctx.agentLoop.create('batch-compression-session', { provider: 'mock', model: 'mock' })
+    const { agent } = await ctx.agents.create({ sessionId: 'batch-compression-session', agentOptions: { provider: 'mock', model: 'mock' } })
     const started = performance.now()
     agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Read the logs.' }] }))
     await agent.whenIdle()
@@ -493,7 +493,7 @@ test('a changing session surface invalidates an in-flight compression plan', { s
     }))
     const adapter = new LocalAdapter()
     ctx.llm.registerAdapter(['mock'], adapter)
-    agent = await ctx.agentLoop.create('changing-compression-session', { provider: 'mock', model: 'mock' })
+    agent = (await ctx.agents.create({ sessionId: 'changing-compression-session', agentOptions: { provider: 'mock', model: 'mock' } })).agent
     agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Read the log.' }] }))
     await agent.whenIdle()
     assert.equal(changed, true)
@@ -547,7 +547,7 @@ test('recovery tool outputs are not compressed again', { skip: !proxyBinary }, a
       const adapter = new RecoveryAdapter(name)
       const provider = `recover-${index}`
       ctx.llm.registerAdapter([provider], adapter)
-      const agent = await ctx.agentLoop.create(`recovery-tool-${index}`, { provider, model: 'mock' })
+      const { agent } = await ctx.agents.create({ sessionId: `recovery-tool-${index}`, agentOptions: { provider, model: 'mock' } })
       agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Recover the content.' }] }))
       await agent.whenIdle()
       const result = adapter.requests[1].messages.find(message => message.role === 'tool' && message.toolCallId === 'recovery-output')

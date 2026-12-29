@@ -66,7 +66,7 @@ test('the Blocks hook adds a hint without changing the shell command or result',
     }))
     const adapter = new LocalAdapter()
     ctx.llm.registerAdapter(['mock'], adapter)
-    const agent = await ctx.agentLoop.create('blocks-session', { provider: 'mock', model: 'mock' }, { cwd: directory })
+    const { agent } = await ctx.agents.create({ sessionId: 'blocks-session', agentOptions: { provider: 'mock', model: 'mock' }, meta: { cwd: directory } })
     agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Read the file.' }] }))
     await agent.whenIdle()
     assert.equal(received, 'cat sample.json')

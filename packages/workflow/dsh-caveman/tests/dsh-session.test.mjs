@@ -51,8 +51,8 @@ test('a real DSH agent receives mode rules and stop leaves another session untou
   const adapter = new LocalAdapter()
   ctx.llm.registerAdapter(['mock'], adapter)
   try {
-    const first = await ctx.agentLoop.create('first', { provider: 'mock', model: 'mock' })
-    const second = await ctx.agentLoop.create('second', { provider: 'mock', model: 'mock' })
+    const { agent: first } = await ctx.agents.create({ sessionId: 'first', agentOptions: { provider: 'mock', model: 'mock' } })
+    const { agent: second } = await ctx.agents.create({ sessionId: 'second', agentOptions: { provider: 'mock', model: 'mock' } })
     await send(first, '/ultracave')
     await send(second, '/megacave')
     await send(first, 'stop caveman')
@@ -91,7 +91,7 @@ test('disabling reinforcement keeps the initial and changed rules but omits late
   await ctx.plugin(SkillRegistry)
   await ctx.plugin(plugin, { defaultMode: 'caveman', inputCompression: false })
   ctx.llm.registerAdapter(['mock'], new LocalAdapter())
-  const agent = await ctx.agentLoop.create('reinforcement', { provider: 'mock', model: 'mock' })
+  const { agent } = await ctx.agents.create({ sessionId: 'reinforcement', agentOptions: { provider: 'mock', model: 'mock' } })
   await send(agent, 'first turn')
   await send(agent, 'second turn')
   await send(agent, '/ultracave')
@@ -127,8 +127,8 @@ test('the stats command reports only recorded usage from its own DSH session', a
   }
   ctx.llm.registerAdapter(['mock'], new UsageAdapter())
   try {
-    const first = await ctx.agentLoop.create('usage-first', { provider: 'mock', model: 'mock' })
-    const other = await ctx.agentLoop.create('usage-other', { provider: 'mock', model: 'mock' })
+    const { agent: first } = await ctx.agents.create({ sessionId: 'usage-first', agentOptions: { provider: 'mock', model: 'mock' } })
+    const { agent: other } = await ctx.agents.create({ sessionId: 'usage-other', agentOptions: { provider: 'mock', model: 'mock' } })
     await send(first, 'one')
     await send(other, 'another session')
     await send(first, 'two')

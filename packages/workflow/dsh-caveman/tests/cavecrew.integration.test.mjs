@@ -215,7 +215,7 @@ test('Cavecrew presets load original personas and restrict each real DSH agent',
     await ctx.plugin(Spawn, { providerName: 'spawn' })
     const investigatorTool = entries.find(item => item.id === 'tool-cavecrew-investigator')
     await ctx.plugin(ToolSubagent, investigatorTool.config)
-    const parent = await ctx.agentLoop.create('cavecrew-parent-test', { provider: 'mock', model: 'mock' }, { cwd: root })
+    const { agent: parent } = await ctx.agents.create({ sessionId: 'cavecrew-parent-test', agentOptions: { provider: 'mock', model: 'mock' }, meta: { cwd: root } })
     const activation = await ctx.tools.execute({
       agent: parent, signal: new AbortController().signal,
       calls: [{ type: 'tool-call', id: 'delegate', name: 'cavecrew-investigator',

@@ -10,7 +10,7 @@ In DSH, open **Settings → General → Interaction and shortcuts** to toggle **
 
 ## Install
 
-Requires DSH `>=0.4.0-alpha.1`.
+Requires DSH `>=0.4.0-rc.2`.
 
 ### From npm
 
