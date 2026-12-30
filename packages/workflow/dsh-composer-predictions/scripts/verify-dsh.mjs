@@ -257,18 +257,25 @@ try {
       })()`), 'wrapped prediction within the input at width ' + width)
     }
     await send('Emulation.setDeviceMetricsOverride', { mobile: false, width: 320, height: 800, deviceScaleFactor: 1 })
-    await waitFor(() => evaluate(`${ghost}.getBoundingClientRect().width < 320`), 'narrow composer layout')
-    const overflow = await evaluate(`(() => {
+    // Font metrics differ across runners. Exercise DSH's height cap explicitly
+    // so a 280-character draft must overflow even with narrow fallback glyphs.
+    const cardStyle = input + '.closest("[data-composer-card]").style'
+    await evaluate(`${cardStyle}.setProperty('--dsh-composer-text-max-height', '3lh')`)
+    await waitFor(() => evaluate(`(() => {
       const preview = ${ghost}
       const scroll = ${input}.closest('[data-input-scroll]')
+      return preview.getBoundingClientRect().width < 320 && preview.scrollHeight > preview.clientHeight
+        && scroll.scrollHeight > scroll.clientHeight
+    })()`), 'overflowing prediction and scrollable editor in the narrow composer')
+    await evaluate(`(() => {
+      const scroll = ${input}.closest('[data-input-scroll]')
       scroll.scrollTop = scroll.scrollHeight
-      return { clipped: preview.scrollHeight > preview.clientHeight, scrollable: scroll.scrollTop > 0 }
     })()`)
-    assert.deepEqual(overflow, { clipped: true, scrollable: true }, 'a capped prediction can scroll with the editor')
     await waitFor(() => evaluate(`(() => {
       const preview = ${ghost}
       return preview.scrollTop > 0 && preview.scrollTop + preview.clientHeight >= preview.scrollHeight - 1
     })()`), 'the end of the suggestion in a narrow composer')
+    await evaluate(`${cardStyle}.removeProperty('--dsh-composer-text-max-height')`)
     await send('Emulation.clearDeviceMetricsOverride')
     await key('Escape')
     console.log('Desktop composer checks passed.')
