@@ -41,6 +41,35 @@ test('uses visible human and assistant text from the current session and the las
   })
 })
 
+test('keeps the last request and final answer even after many tool calls and progress updates', async () => {
+  const thread = [
+    events[0], events[1],
+    ...Array.from({ length: 16 }, (_, i) => event(2 + i, 'assistant/message', {
+      turn: 1, message: { content: [...text('working'.repeat(650)), ...(i % 2 ? [{ type: 'tool-call' }] : [])] },
+    })),
+    event(18, 'assistant/message', { turn: 1, message: { content: text('The review date is undecided.') } }),
+    event(19, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
+  ]
+  const input = await predictionInput(session({
+    surface: { nodes: thread.map(item => item.seq) }, readEvents: async () => thread,
+  }))
+  assert.deepEqual(input.transcript.map(item => item.role), ['user', 'assistant'])
+  assert.equal(input.transcript[0].text, 'Summarize the notes.')
+  assert.equal(input.transcript[1].text, 'The review date is undecided.')
+})
+
+test('does not pair a new user message with an earlier reply or tool commentary', async () => {
+  for (const last of [
+    event(5, 'user/message', { source: { kind: 'user' }, content: text('A newer request') }),
+    event(5, 'assistant/message', { turn: 1, message: { content: [...text('Looking up notes'), { type: 'tool-call' }] } }),
+  ]) {
+    const thread = [...events.slice(0, -1), last, event(6, 'turn/end', events.at(-1).data)]
+    assert.equal(await predictionInput(session({
+      surface: { nodes: thread.map(item => item.seq) }, readEvents: async () => thread,
+    })), null)
+  }
+})
+
 test('skips chat, subagents, in-progress turns, aborted turns and withdrawn replies', async () => {
   for (const fixture of [
     session({ header: { agentPreset: 'chat' } }),
@@ -58,14 +87,22 @@ test('parses concise drafts and permits the model to skip', () => {
   }
 })
 
-test('handles Tab, mobile Space and Escape without claiming IME or modified shortcuts', () => {
+test('accepts editable drafts with plain keyboard keys or mobile spaces, leaving IME and shortcuts alone', () => {
   const key = (value, extra = {}) => ({ key: value, isComposing: false, ...extra })
-  assert.equal(predictionKey(key('Tab'), false), 'accept')
-  assert.equal(predictionKey(key(' '), true), 'accept')
-  assert.equal(predictionKey(key(' '), false), undefined)
-  assert.equal(predictionKey(key('Tab'), true), undefined)
+  for (const name of ['Tab', 'ArrowRight', 'Enter']) {
+    assert.equal(predictionKey(key(name), false), 'accept')
+    assert.equal(predictionKey(key(name), true), 'accept')
+    for (const modifier of ['ctrlKey', 'altKey', 'metaKey', 'shiftKey', 'isComposing', 'defaultPrevented', 'repeat']) {
+      assert.equal(predictionKey(key(name, { [modifier]: true }), false), undefined)
+    }
+    assert.equal(predictionKey(key(name, { keyCode: 229 }), false), undefined)
+  }
+  for (const name of [' ', '　']) {
+    assert.equal(predictionKey(key(name), true), 'accept')
+    assert.equal(predictionKey(key(name), false), undefined)
+  }
   assert.equal(predictionKey(key('Escape'), false), 'dismiss')
-  assert.equal(predictionKey(key('Tab', { shiftKey: true }), false), undefined)
+  assert.equal(predictionKey(key('ArrowLeft'), false), undefined)
   assert.equal(predictionKey(key(' ', { isComposing: true }), true), undefined)
 })
 

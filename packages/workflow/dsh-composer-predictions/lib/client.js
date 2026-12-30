@@ -44,13 +44,17 @@ var predictionPath = "/plugins/composer-predictions";
 function predictionKey(event, mobile) {
   if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
   if (event.key === "Escape") return "dismiss";
-  if (event.key === (mobile ? " " : "Tab")) return "accept";
+  if (event.key === "Tab" || event.key === "ArrowRight" || event.key === "Enter") return "accept";
+  if (mobile && isSpace(event.key)) return "accept";
+}
+function isSpace(value) {
+  return value === " " || value === "\u3000";
 }
 
 // src/client/preferences.ts
 var import_react = require("react");
 var enabledKey = "dsh-composer-predictions:enabled";
-var tabHintKey = "dsh-composer-predictions:tab-hint-seen";
+var hintKey = "dsh-composer-predictions:tab-hint-seen";
 var listeners = /* @__PURE__ */ new Set();
 function read(key) {
   try {
@@ -60,7 +64,7 @@ function read(key) {
   }
 }
 var enabled = read(enabledKey) !== "false";
-var tabHintSeen = read(tabHintKey) === "true";
+var hintSeen = read(hintKey) === "true";
 function notify() {
   for (const listener of listeners) listener();
 }
@@ -71,9 +75,9 @@ function subscribe(listener) {
   };
 }
 function syncPreference(event) {
-  if (event.key !== enabledKey && event.key !== tabHintKey && event.key !== null) return;
+  if (event.key !== enabledKey && event.key !== hintKey && event.key !== null) return;
   enabled = read(enabledKey) !== "false";
-  tabHintSeen = read(tabHintKey) === "true";
+  hintSeen = read(hintKey) === "true";
   notify();
 }
 function save(key, value) {
@@ -87,51 +91,47 @@ function setEnabled(value) {
   enabled = value;
   save(enabledKey, value);
 }
-function dismissTabHint() {
-  if (tabHintSeen) return;
-  tabHintSeen = true;
-  save(tabHintKey, true);
+function dismissShortcutHint() {
+  if (hintSeen) return;
+  hintSeen = true;
+  save(hintKey, true);
 }
 function useEnabled() {
   return (0, import_react.useSyncExternalStore)(subscribe, () => enabled);
 }
-function useTabHintSeen() {
-  return (0, import_react.useSyncExternalStore)(subscribe, () => tabHintSeen);
+function useShortcutHintSeen() {
+  return (0, import_react.useSyncExternalStore)(subscribe, () => hintSeen);
 }
 
 // src/client/styles.ts
 var styles = `
   [data-composer-card]:has([data-dsh-composer-prediction]) [data-composer-placeholder] { visibility: hidden; }
   [data-composer-card]:has([data-composer-input][data-composer-composing]) [data-dsh-composer-prediction] { visibility: hidden; }
+  [data-composer-card]:has([data-dsh-composer-prediction]) [data-composer-input] {
+    height: var(--dsh-prediction-height, auto);
+  }
   [data-dsh-composer-prediction] {
     position: absolute;
-    top: 11px;
-    left: 14px;
-    right: 12px;
     z-index: 1;
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    pointer-events: none;
-    color: var(--dsw-alias-label-secondary, GrayText);
-  }
-  [data-dsh-composer-prediction] > span {
-    color: var(--dsw-alias-label-caption, var(--dsw-alias-label-tertiary, GrayText));
     overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    pointer-events: none;
+    user-select: none;
+    font-family: var(--dsw-font-family);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--dsw-alias-label-caption, GrayText);
   }
-  [data-dsh-composer-prediction] > button {
-    flex-shrink: 0;
-    pointer-events: auto;
-    cursor: pointer;
-    color: inherit;
-    background: transparent;
-    border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
-    border-radius: 4px;
-    padding: 0 5px;
-    font: inherit;
-    font-size: 0.75em;
+  [data-dsh-prediction-hint] {
+    display: inline-block;
+    margin-inline-start: 6px;
+    border-radius: 7px;
+    padding: 2px 7px;
+    line-height: 16px;
+    font-size: 0.875em;
+    font-weight: normal;
+    white-space: nowrap;
+    color: var(--dsw-alias-label-tertiary, GrayText);
+    background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
   }
   [data-dsh-prediction-switch] {
     box-sizing: border-box;
@@ -186,17 +186,19 @@ var inject = ["slots", "locale"];
 var ns = "composerPredictions";
 var en = {
   toggle: "Show predictions",
-  description: "Suggest your next message after a reply.",
-  accept: "Insert suggested draft",
+  description: "Suggest your next message based on the conversation. Press Tab to accept.",
+  mobileDescription: "Suggest your next message based on the conversation. Press Space to accept.",
   suggestion: "Suggested next message",
-  space: "Space"
+  tab: "Press Tab to accept",
+  space: "Space to accept"
 };
 var zh = {
   toggle: "\u663E\u793A\u9884\u6D4B",
-  description: "\u56DE\u590D\u7ED3\u675F\u540E\uFF0C\u4E3A\u4F60\u7684\u4E0B\u4E00\u6761\u6D88\u606F\u63D0\u4F9B\u5EFA\u8BAE\u3002",
-  accept: "\u63D2\u5165\u5EFA\u8BAE\u8349\u7A3F",
+  description: "\u6839\u636E\u5BF9\u8BDD\u5185\u5BB9\u5EFA\u8BAE\u4E0B\u4E00\u6761\u6D88\u606F\u3002\u6309 Tab \u952E\u63A5\u53D7\u3002",
+  mobileDescription: "\u6839\u636E\u5BF9\u8BDD\u5185\u5BB9\u5EFA\u8BAE\u4E0B\u4E00\u6761\u6D88\u606F\u3002\u6309\u7A7A\u683C\u952E\u63A5\u53D7\u3002",
   suggestion: "\u4E0B\u4E00\u6761\u6D88\u606F\u5EFA\u8BAE",
-  space: "\u7A7A\u683C"
+  tab: "\u6309 Tab \u952E\u63A5\u53D7",
+  space: "\u6309\u7A7A\u683C\u952E\u63A5\u53D7"
 };
 var dismissed = /* @__PURE__ */ new Map();
 function dismiss(sessionId, turnSeq) {
@@ -214,101 +216,110 @@ async function fetchPrediction(sessionId, signal) {
   const { suggestion } = await response.json();
   return suggestion && Number.isSafeInteger(suggestion.turnSeq) && typeof suggestion.text === "string" ? suggestion : null;
 }
-function Overlay({ sessionId, useSession, useInput, inputActions, useMobile, t }) {
+function alignPreview(preview, editor) {
+  const anchor = preview.closest("[data-composer-overlay]");
+  const scroll = editor.closest("[data-input-scroll]");
+  const syncScroll = () => {
+    preview.scrollTop = scroll?.scrollTop ?? 0;
+  };
+  const layout = () => {
+    const field = editor.getBoundingClientRect();
+    const origin = anchor.getBoundingClientRect();
+    const style = getComputedStyle(editor);
+    const top = parseFloat(style.paddingTop);
+    const left = parseFloat(style.paddingLeft);
+    preview.style.top = field.top - origin.top + top + (scroll?.scrollTop ?? 0) + "px";
+    preview.style.left = field.left - origin.left + left + "px";
+    preview.style.width = field.width - left - parseFloat(style.paddingRight) + "px";
+    preview.style.maxHeight = "calc(var(--dsh-composer-text-max-height, 14lh) - " + style.paddingTop + ")";
+    editor.style.setProperty("--dsh-prediction-height", top + preview.scrollHeight + "px");
+    syncScroll();
+  };
+  const observer = new ResizeObserver(layout);
+  observer.observe(editor);
+  observer.observe(preview);
+  scroll?.addEventListener("scroll", syncScroll);
+  layout();
+  return () => {
+    observer.disconnect();
+    scroll?.removeEventListener("scroll", syncScroll);
+    editor.style.removeProperty("--dsh-prediction-height");
+  };
+}
+function Overlay(props) {
   const enabled2 = useEnabled();
+  const ready = props.useSession((session) => session.openState === "open" && !session.running && !session.blank && !session.removed && !session.subagent && !session.pendingSubmissions.length && !session.awaitingFirstTurn);
+  return enabled2 && ready ? /* @__PURE__ */ React.createElement(TurnPrediction, { key: props.sessionId, ...props }) : null;
+}
+function TurnPrediction({ sessionId, useInput, inputActions, useMobile, t }) {
   const mobile = useMobile();
-  const showShortcutHint = !useTabHintSeen() || mobile;
-  const ready = useSession((session) => session.openState === "open" && !session.running && !session.blank && !session.removed && !session.subagent && !session.pendingSubmissions.length && !session.awaitingFirstTurn);
+  const showShortcutHint = !useShortcutHintSeen();
   const input = useInput((value) => value);
-  const latest = React.useRef(input);
   const marker = React.useRef(null);
-  const [candidate, setCandidate] = React.useState(null);
-  const request = React.useRef(null);
-  React.useLayoutEffect(() => {
-    latest.current = input;
-    if (!canInsert(input)) request.current?.abort();
-    if (candidate?.sessionId !== sessionId) return;
-    if (candidate.accepted) {
-      if (input.phase === "sending" || input.phase === "submitting" || input.queue.length) setCandidate(null);
-    } else if (!canInsert(input) || input.draftRev !== candidate.draftRev) {
-      dismiss(sessionId, candidate.turnSeq);
-      setCandidate(null);
-    }
-  }, [candidate, input, sessionId]);
+  const imeFrame = React.useRef(0);
+  React.useLayoutEffect(() => () => cancelAnimationFrame(imeFrame.current), []);
+  const [candidate, setCandidate] = React.useState();
+  const empty = canInsert(input);
+  const submitting = input.phase === "sending" || input.phase === "submitting" || input.queue.length > 0;
   React.useEffect(() => {
-    setCandidate(null);
-    if (!enabled2 || !ready || !canInsert(latest.current)) return;
+    if (submitting) setCandidate(null);
+    if (!empty || candidate !== void 0) return;
     const controller = new AbortController();
-    request.current = controller;
-    const { draftRev } = latest.current;
-    void fetchPrediction(sessionId, controller.signal).then((prediction) => {
-      if (!prediction || controller.signal.aborted || dismissed.get(sessionId) === prediction.turnSeq) return;
-      if (latest.current.draftRev !== draftRev || !canInsert(latest.current)) {
-        dismiss(sessionId, prediction.turnSeq);
-        return;
-      }
-      setCandidate({ ...prediction, sessionId, draftRev, accepted: false });
-    }).catch(() => {
+    void fetchPrediction(sessionId, controller.signal).catch(() => null).then((prediction) => {
+      if (controller.signal.aborted) return;
+      setCandidate(prediction && dismissed.get(sessionId) !== prediction.turnSeq ? prediction : null);
     });
-    return () => {
-      controller.abort();
-      if (request.current === controller) request.current = null;
-    };
-  }, [enabled2, ready, sessionId]);
-  const visible = enabled2 && ready && canInsert(input) && candidate?.sessionId === sessionId && (candidate.accepted || input.draftRev === candidate.draftRev) ? candidate : null;
-  const accept = React.useCallback(() => {
-    if (!visible || !canInsert(latest.current)) return false;
-    const span = inputActions.captureInsertion();
-    if (span.draftRev !== input.draftRev || !inputActions.insertText(visible.text, span)) return false;
-    dismiss(sessionId, visible.turnSeq);
-    if (!visible.accepted) setCandidate({ ...visible, accepted: true });
-    return true;
-  }, [input.draftRev, inputActions, sessionId, visible]);
+    return () => controller.abort();
+  }, [candidate, empty, sessionId, submitting]);
+  const visible = empty ? candidate : null;
   React.useLayoutEffect(() => {
-    if (!visible || !marker.current) return;
-    const card = marker.current.closest("[data-composer-card]");
-    const editor = card?.querySelector("[data-composer-input]");
+    const preview = marker.current;
+    if (!visible || !preview) return;
+    const editor = preview.closest("[data-composer-card]")?.querySelector("[data-composer-input]");
     if (!editor?.isContentEditable) return;
+    const resetLayout = alignPreview(preview, editor);
+    const pauseForIme = () => {
+      cancelAnimationFrame(imeFrame.current);
+      preview.style.visibility = "hidden";
+      imeFrame.current = requestAnimationFrame(() => {
+        imeFrame.current = 0;
+        preview.style.removeProperty("visibility");
+      });
+    };
+    const accept = () => {
+      const span = inputActions.captureInsertion();
+      if (span.draftRev !== input.draftRev || !inputActions.insertText(visible.text, span)) return false;
+      dismissShortcutHint();
+      return true;
+    };
     const keydown = (event) => {
+      if (event.keyCode === 229) return pauseForIme();
+      if (imeFrame.current || editor.hasAttribute("data-composer-composing")) return;
       const action = predictionKey(event, mobile);
       if (action === "dismiss") {
         dismiss(sessionId, visible.turnSeq);
         setCandidate(null);
-      } else {
-        if (action !== "accept" || !accept()) return;
-        if (!mobile) dismissTabHint();
-      }
+      } else if (action !== "accept" || !accept()) return;
       event.preventDefault();
       event.stopImmediatePropagation();
     };
     const beforeInput = (event) => {
-      if (!event.defaultPrevented && !event.isComposing && event.cancelable && event.inputType === "insertText" && mobile && event.data === " " && accept()) {
+      if (!event.defaultPrevented && !event.isComposing && event.cancelable && event.inputType === "insertText" && mobile && isSpace(event.data) && !editor.hasAttribute("data-composer-composing") && accept()) {
         event.preventDefault();
         event.stopImmediatePropagation();
       }
     };
     editor.addEventListener("keydown", keydown, true);
     editor.addEventListener("beforeinput", beforeInput, true);
+    editor.addEventListener("compositionend", pauseForIme, true);
     return () => {
+      resetLayout();
       editor.removeEventListener("keydown", keydown, true);
       editor.removeEventListener("beforeinput", beforeInput, true);
+      editor.removeEventListener("compositionend", pauseForIme, true);
     };
-  }, [accept, mobile, sessionId, visible]);
-  return visible ? /* @__PURE__ */ React.createElement("div", { ref: marker, "data-dsh-composer-prediction": true }, /* @__PURE__ */ React.createElement("span", { "aria-live": "polite", "aria-label": t("suggestion"), title: visible.text }, visible.text), showShortcutHint && /* @__PURE__ */ React.createElement(
-    "button",
-    {
-      type: "button",
-      title: visible.text,
-      "aria-label": t("accept"),
-      onPointerDown: (event) => event.preventDefault(),
-      onClick: () => {
-        if (accept()) {
-          marker.current?.closest("[data-composer-card]")?.querySelector("[data-composer-input]")?.focus({ preventScroll: true });
-        }
-      }
-    },
-    mobile ? t("space") : "Tab"
-  )) : null;
+  }, [input.draftRev, inputActions, mobile, sessionId, visible]);
+  return visible ? /* @__PURE__ */ React.createElement("div", { ref: marker, "data-dsh-composer-prediction": true }, /* @__PURE__ */ React.createElement("span", { "aria-live": "polite", "aria-label": t("suggestion") }, visible.text), showShortcutHint && /* @__PURE__ */ React.createElement("span", { "data-dsh-prediction-hint": true }, mobile ? t("space") : t("tab"))) : null;
 }
 function PredictionSwitch({ checked, onChange, label, describedBy }) {
   return /* @__PURE__ */ React.createElement(
@@ -327,10 +338,11 @@ function PredictionSwitch({ checked, onChange, label, describedBy }) {
     /* @__PURE__ */ React.createElement("span", null)
   );
 }
-function ComposerSettings({ t }) {
+function ComposerSettings({ t, useMobile }) {
+  const mobile = useMobile();
   const enabled2 = useEnabled();
   const descriptionId = React.useId();
-  return /* @__PURE__ */ React.createElement("div", { "data-dsh-prediction-setting": true }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", null, t("toggle")), /* @__PURE__ */ React.createElement("div", { id: descriptionId }, t("description"))), /* @__PURE__ */ React.createElement(PredictionSwitch, { checked: enabled2, onChange: setEnabled, label: t("toggle"), describedBy: descriptionId }));
+  return /* @__PURE__ */ React.createElement("div", { "data-dsh-prediction-setting": true }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", null, t("toggle")), /* @__PURE__ */ React.createElement("div", { id: descriptionId }, t(mobile ? "mobileDescription" : "description"))), /* @__PURE__ */ React.createElement(PredictionSwitch, { checked: enabled2, onChange: setEnabled, label: t("toggle"), describedBy: descriptionId }));
 }
 function apply(ctx) {
   ctx.effect(() => ctx.locale.register(ns, { en, zh }));

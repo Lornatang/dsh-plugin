@@ -14,3 +14,4 @@ export declare function predictionKey(event: {
     readonly altKey?: boolean;
     readonly shiftKey?: boolean;
 }, mobile: boolean): 'accept' | 'dismiss' | undefined;
+export declare function isSpace(value: string | null): boolean;

@@ -24,36 +24,48 @@ export async function predictionInput(session) {
     const transcript = [];
     let left = maxContextCharacters;
     let humanInTurn = false;
-    let replyInTurn = false;
     for (let index = events.length - 1; index >= 0; index--) {
         const event = events[index];
         if (event.seq >= end.seq || !surface.has(event.seq))
             continue;
         const inTurn = event.seq > start.seq;
-        if (!inTurn && (!humanInTurn || !replyInTurn || transcript.length >= maxMessages || left <= 0))
+        if ((!inTurn && !humanInTurn) || transcript.length >= maxMessages || left <= 0)
             break;
-        if (event.type === 'assistant/message' && !event.data.interrupted) {
-            const text = visibleText(event.data.message.content);
-            if (inTurn && text && !event.data.message.content.some(block => block.type === 'tool-call')) {
-                replyInTurn = true;
+        // Scan backwards. Only the final answer in a run of assistant messages belongs
+        // in the transcript. Progress updates must not crowd out the request itself.
+        let role;
+        let text;
+        if (event.type === 'assistant/message') {
+            if (transcript.at(-1)?.role === 'assistant')
+                continue;
+            const { message, interrupted } = event.data;
+            if (interrupted || message.content.some(block => block.type === 'tool-call')) {
+                if (!transcript.length)
+                    return null;
+                continue;
             }
-            if (text && left > 0 && transcript.length < maxMessages) {
-                const tail = text.slice(-Math.min(left, 4200));
-                transcript.push({ role: 'assistant', text: tail });
-                left -= tail.length;
-            }
+            role = 'assistant';
+            text = visibleText(message.content);
+            if (!text && !transcript.length)
+                return null;
         }
-        if (event.type === 'user/message' && event.data.source.kind === 'user') {
-            humanInTurn ||= inTurn;
-            const text = visibleText(event.data.content);
-            if (text && left > 0 && transcript.length < maxMessages) {
-                const tail = text.slice(-Math.min(left, 4200));
-                transcript.push({ role: 'user', text: tail });
-                left -= tail.length;
-            }
+        else if (event.type === 'user/message' && event.data.source.kind === 'user') {
+            if (!transcript.length)
+                return null;
+            role = 'user';
+            text = visibleText(event.data.content);
+            if (inTurn && text)
+                humanInTurn = true;
         }
+        else
+            continue;
+        if (!text)
+            continue;
+        const tail = text.slice(-Math.min(left, 4200));
+        transcript.push({ role, text: tail });
+        left -= tail.length;
     }
-    if (!humanInTurn || !replyInTurn || !transcript.length)
+    if (!humanInTurn)
         return null;
     return { turnSeq: end.seq, route: { provider: route.provider, model: route.model }, transcript: transcript.reverse() };
 }

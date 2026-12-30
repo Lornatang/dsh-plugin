@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.7
+
+- Wrap suggestions to the editor width, show a passive shortcut hint until the first acceptance, and restore the same suggestion after clearing either a manual or accepted draft.
+- Accept with Tab, Right Arrow, Enter or mobile Space, including full-width spaces. Leave IME candidate selection to the editor.
+- Keep the latest request and final reply together during long tool runs. Allow concrete follow-ups to completed steps.
+
 ## 0.1.6
 
 - Require DeepSeek Harness `>=0.4.0-rc.2` and update the development dependencies to match the rc.2 host.

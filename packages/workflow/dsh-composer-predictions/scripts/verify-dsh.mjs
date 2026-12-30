@@ -81,16 +81,26 @@ try {
       }
     }
     const key = async value => {
-      const code = { Enter: 13, Tab: 9, Escape: 27, Backspace: 8 }[value]
+      const code = { Enter: 13, Tab: 9, Escape: 27, Backspace: 8, ArrowRight: 39 }[value]
       await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: value, code: value, windowsVirtualKeyCode: code })
       await send('Input.dispatchKeyEvent', { type: 'keyUp', key: value, code: value, windowsVirtualKeyCode: code })
     }
     const type = text => send('Input.insertText', { text })
+    const clearDraft = async () => {
+      const selectAll = { key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: process.platform === 'darwin' ? 4 : 2 }
+      await send('Input.dispatchKeyEvent', { ...selectAll, type: 'rawKeyDown', commands: ['SelectAll'] })
+      await send('Input.dispatchKeyEvent', { ...selectAll, type: 'keyUp' })
+      await key('Backspace')
+      await waitFor(() => evaluate(input + '?.textContent.trim() === ""'), 'the cleared draft')
+      // Lexical suppresses a trailing insertText in the same selection-delete
+      // transaction. CDP's Input.insertText has no keydown to reset that guard.
+      await evaluate('new Promise(resolve => setTimeout(resolve, 0))')
+    }
     const calls = label => output.split('[prediction-fixture] ' + label).length - 1
     const sendDraft = async value => { await focus(); await type(value); await key('Enter') }
     const setting = "document.querySelector('[data-dsh-prediction-setting] button[role=switch]')"
     const settingState = setting + '?.getAttribute("aria-checked")'
-    const hint = ghost + '?.querySelector("button")'
+    const hint = ghost + '?.querySelector("[data-dsh-prediction-hint]")'
     const openSettings = async () => waitFor(async () => {
       if (await dismissOnboarding() !== 'none') return false
       const action = await evaluate(`(() => {
@@ -144,7 +154,8 @@ try {
     assert.ok(Math.abs(box.ghostTop - (box.inputTop + box.paddingTop - 1)) <= 2, 'suggestion stays on the input line')
     assert.ok(Math.abs(box.ghostLeft - (box.inputLeft + box.paddingLeft)) <= 2, 'suggestion aligns with input padding')
     assert.ok(box.ghostRight <= box.inputRight, 'suggestion stays inside the input text area')
-    assert.equal(await evaluate(hint + '?.textContent'), 'Tab')
+    assert.match(await evaluate(hint + '?.textContent'), /Press Tab to accept|按 Tab.*接受/i)
+    assert.equal(await evaluate(ghost + '.querySelector("button")'), null, 'the shortcut hint is passive')
     assert.equal(await evaluate(input + '?.textContent.trim()'), '')
     let editorColor
     for (const theme of ['light', 'dark']) {
@@ -163,28 +174,57 @@ try {
     }
     const beforeAccept = calls('conversation')
     const beforeRestore = calls('prediction')
+    const ime = await evaluate(`(() => {
+      const editor = ${input}
+      const preview = ${ghost}
+      const down = (key, keyCode, isComposing) => editor.dispatchEvent(new KeyboardEvent('keydown', {
+        key, keyCode, isComposing, bubbles: true, cancelable: true,
+      }))
+      down('Process', 229, false)
+      const masked = getComputedStyle(preview).visibility === 'hidden'
+      editor.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      down('Enter', 13, true)
+      editor.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+      // Some IMEs deliver the final candidate-selection key after compositionend.
+      down('Enter', 13, false)
+      return { masked, draft: editor.textContent }
+    })()`)
+    assert.deepEqual(ime, { masked: true, draft: '' }, 'IME candidate selection leaves the prediction unaccepted')
+    await waitFor(() => evaluate(`${ghost} && getComputedStyle(${ghost}).visibility === 'visible'`), 'visible prediction after IME cancellation')
+    assert.equal(await evaluate(input + '?.textContent'), '', 'the IME confirmation key never inserts the draft')
+    await type('My own draft')
+    await waitFor(() => evaluate('!' + ghost), 'hidden suggestion while typing')
+    await key('ArrowRight')
+    assert.equal(await evaluate(input + '?.textContent.trim()'), 'My own draft')
+    await clearDraft()
+    await waitFor(() => evaluate(ghost + '?.querySelector("span")?.textContent === ' + JSON.stringify(prediction)), 'prediction restored after clearing manual input')
+    assert.ok(await evaluate('!!' + hint), 'typing does not count as acceptance')
+    assert.equal(calls('prediction'), beforeRestore, 'typing and clearing should not regenerate the suggestion')
     await key('Tab')
     await waitFor(() => evaluate(input + '?.textContent.includes(' + JSON.stringify(prediction) + ')'), 'the accepted editable draft')
     await waitFor(() => evaluate('!' + ghost), 'the suggestion overlay removed after accepting')
     assert.equal(await evaluate(`getComputedStyle(${input}).color`), editorColor)
     await type(' Include the review date.')
     await waitFor(() => evaluate(input + '?.textContent.includes("Include the review date.")'), 'editing the draft')
-    const selectAll = { key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: process.platform === 'darwin' ? 4 : 2 }
-    await send('Input.dispatchKeyEvent', { ...selectAll, type: 'rawKeyDown', commands: ['SelectAll'] })
-    await send('Input.dispatchKeyEvent', { ...selectAll, type: 'keyUp' })
-    await key('Backspace')
-    await waitFor(() => evaluate(input + '?.textContent.trim() === ""'), 'the cleared draft')
+    await clearDraft()
     await waitFor(() => evaluate(ghost + '?.querySelector("span")?.textContent === ' + JSON.stringify(prediction)), 'the original prediction restored after clearing the draft')
     assert.equal(await evaluate('!' + hint), true, 'Restoring a prediction does not restore the first-use Tab hint')
     assert.equal(calls('prediction'), beforeRestore, 'Restoring a prediction reuses the original suggestion')
-    await key('Tab')
-    await waitFor(() => evaluate(input + '?.textContent.trim() === ' + JSON.stringify(prediction)), 'the restored prediction accepted again')
+    await key('ArrowRight')
+    await waitFor(() => evaluate(input + '?.textContent.trim() === ' + JSON.stringify(prediction)), 'ArrowRight acceptance')
+    await clearDraft()
+    await waitFor(() => evaluate('!!' + ghost), 'prediction before Enter acceptance')
+    await key('Enter')
+    await waitFor(() => evaluate(input + '?.textContent.trim() === ' + JSON.stringify(prediction)), 'Enter acceptance')
     assert.equal(calls('conversation'), beforeAccept, 'Accepting a prediction must not send it')
     await key('Enter')
     await waitFor(() => evaluate('!!' + ghost), 'a prediction after the next sent draft')
     assert.equal(await evaluate('!' + hint), true, 'The Tab hint disappears after the first keyboard accept')
     await key('Escape')
     await waitFor(() => evaluate('!' + ghost), 'dismissal')
+    await type('x')
+    await clearDraft()
+    assert.equal(await evaluate('!!' + ghost), false, 'Escape dismisses the prediction for this turn')
     assert.equal(await evaluate(input + '?.textContent.trim()'), '')
 
     await sendDraft('Please wait for the prediction.')
@@ -198,6 +238,39 @@ try {
     await key('Enter')
     await waitFor(() => calls('prediction') >= 3, 'a skipped suggestion from the model')
     assert.equal(await evaluate('!!' + ghost), false)
+    await sendDraft('Show a long prediction.')
+    await waitFor(() => evaluate(ghost + '?.textContent.includes("负责人回复")'), 'a long suggestion')
+    for (const width of [960, 550]) {
+      await send('Emulation.setDeviceMetricsOverride', { mobile: false, width, height: 800, deviceScaleFactor: 1 })
+      await waitFor(() => evaluate(`(() => {
+        const overlay = ${ghost}
+        if (!overlay) return false
+        const text = overlay.querySelector('span')
+        const editor = ${input}
+        const box = overlay.getBoundingClientRect()
+        const rect = editor.getBoundingClientRect()
+        const style = getComputedStyle(editor)
+        return box.height > parseFloat(style.lineHeight) && box.bottom <= rect.bottom + 1
+          && Math.abs(box.left - rect.left - parseFloat(style.paddingLeft)) < 1
+          && Math.abs(box.top - rect.top - parseFloat(style.paddingTop)) < 1
+          && text.getClientRects().length > 1 && box.right <= rect.right
+      })()`), 'wrapped prediction within the input at width ' + width)
+    }
+    await send('Emulation.setDeviceMetricsOverride', { mobile: false, width: 320, height: 800, deviceScaleFactor: 1 })
+    await waitFor(() => evaluate(`${ghost}.getBoundingClientRect().width < 320`), 'narrow composer layout')
+    const overflow = await evaluate(`(() => {
+      const preview = ${ghost}
+      const scroll = ${input}.closest('[data-input-scroll]')
+      scroll.scrollTop = scroll.scrollHeight
+      return { clipped: preview.scrollHeight > preview.clientHeight, scrollable: scroll.scrollTop > 0 }
+    })()`)
+    assert.deepEqual(overflow, { clipped: true, scrollable: true }, 'a capped prediction can scroll with the editor')
+    await waitFor(() => evaluate(`(() => {
+      const preview = ${ghost}
+      return preview.scrollTop > 0 && preview.scrollTop + preview.clientHeight >= preview.scrollHeight - 1
+    })()`), 'the end of the suggestion in a narrow composer')
+    await send('Emulation.clearDeviceMetricsOverride')
+    await key('Escape')
     console.log('Desktop composer checks passed.')
 
     await openSettings()
@@ -218,12 +291,16 @@ try {
     assert.equal(await evaluate('!' + hint), true, 'The hidden Tab hint must survive a reload')
     await key('Tab')
     await waitFor(() => evaluate(input + '?.textContent.trim() === ' + JSON.stringify(prediction)), 'Tab accept without a hint')
+    await clearDraft()
+    await waitFor(() => evaluate('!!' + ghost), 'restored suggestion before switching devices')
 
     await send('Network.setUserAgentOverride', {
       userAgent: 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36',
     })
     await send('Emulation.setDeviceMetricsOverride', { mobile: true, width: 390, height: 844, deviceScaleFactor: 2 })
     await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+    // Start with a fresh first-use preference on the simulated second device.
+    await evaluate('localStorage.removeItem("dsh-composer-predictions:tab-hint-seen")')
     await send('Page.reload')
     await focus()
     await type('Suggest a useful follow-up on mobile.')
@@ -237,13 +314,18 @@ try {
     await waitFor(() => evaluate(hint + '?.textContent.match(/Space|空格/)?.[0]'), 'the mobile Space hint')
     const beforeMobileAccept = calls('conversation')
     await focus()
+    await type('　')
+    await waitFor(() => evaluate(input + '?.textContent.trim() === ' + JSON.stringify(prediction)), 'the mobile draft accepted with full-width Space')
+    await clearDraft()
+    await waitFor(() => evaluate('!!' + ghost), 'mobile suggestion restored after clearing')
+    assert.equal(await evaluate('!' + hint), true, 'the mobile shortcut hint disappears after acceptance')
     await type(' ')
     await waitFor(() => evaluate(input + '?.textContent.trim() === ' + JSON.stringify(prediction)), 'the mobile draft accepted with Space')
     assert.equal(calls('conversation'), beforeMobileAccept, 'Accepting the mobile prediction must not send it')
     checkedBrowser = true
   })
   assert.ok(checkedBrowser, 'Chrome is required to verify Composer Predictions')
-  console.log('DSH ' + version + ': real Chrome confirmed desktop Tab, mobile Space, dismissal, manual typing, skipping, and the saved setting.')
+  console.log('DSH ' + version + ': Chrome verified Tab, ArrowRight, Enter, mobile spaces, IME, wrapping, scrolling, restoration, dismissal, cancellation, skipping and settings.')
 } catch (error) {
   const diagnostics = output.split('\n').filter(line => /error|warning|fixture/i.test(line) && !/token|https?:\/\//i.test(line)).slice(-16)
   if (diagnostics.length) console.error(diagnostics.join('\n'))

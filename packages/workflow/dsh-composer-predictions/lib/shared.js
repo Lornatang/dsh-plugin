@@ -5,6 +5,11 @@ export function predictionKey(event, mobile) {
         return;
     if (event.key === 'Escape')
         return 'dismiss';
-    if (event.key === (mobile ? ' ' : 'Tab'))
+    if (event.key === 'Tab' || event.key === 'ArrowRight' || event.key === 'Enter')
         return 'accept';
+    if (mobile && isSpace(event.key))
+        return 'accept';
+}
+export function isSpace(value) {
+    return value === ' ' || value === '\u3000';
 }

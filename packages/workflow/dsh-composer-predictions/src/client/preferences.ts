@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 const enabledKey = 'dsh-composer-predictions:enabled'
-const tabHintKey = 'dsh-composer-predictions:tab-hint-seen'
+const hintKey = 'dsh-composer-predictions:tab-hint-seen'
 const listeners = new Set<() => void>()
 
 function read(key: string): string | null {
@@ -9,7 +9,7 @@ function read(key: string): string | null {
 }
 
 let enabled = read(enabledKey) !== 'false'
-let tabHintSeen = read(tabHintKey) === 'true'
+let hintSeen = read(hintKey) === 'true'
 
 function notify(): void {
   for (const listener of listeners) listener()
@@ -21,9 +21,9 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function syncPreference(event: StorageEvent): void {
-  if (event.key !== enabledKey && event.key !== tabHintKey && event.key !== null) return
+  if (event.key !== enabledKey && event.key !== hintKey && event.key !== null) return
   enabled = read(enabledKey) !== 'false'
-  tabHintSeen = read(tabHintKey) === 'true'
+  hintSeen = read(hintKey) === 'true'
   notify()
 }
 
@@ -37,16 +37,16 @@ export function setEnabled(value: boolean): void {
   save(enabledKey, value)
 }
 
-export function dismissTabHint(): void {
-  if (tabHintSeen) return
-  tabHintSeen = true
-  save(tabHintKey, true)
+export function dismissShortcutHint(): void {
+  if (hintSeen) return
+  hintSeen = true
+  save(hintKey, true)
 }
 
 export function useEnabled(): boolean {
   return useSyncExternalStore(subscribe, () => enabled)
 }
 
-export function useTabHintSeen(): boolean {
-  return useSyncExternalStore(subscribe, () => tabHintSeen)
+export function useShortcutHintSeen(): boolean {
+  return useSyncExternalStore(subscribe, () => hintSeen)
 }

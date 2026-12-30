@@ -2,9 +2,9 @@
 
 English | [中文](README.zh.md)
 
-Get an optional suggestion for your next message after a model reply. The suggestion appears in the empty composer. Press **Tab** on desktop or **Space** on mobile to insert it as an editable draft. The desktop shortcut hint disappears once you accept a suggestion with Tab. You can tap a visible shortcut, press **Esc** to dismiss, or simply start typing. You decide when to send the draft.
+After a reply, the empty composer may show a suggestion in gray. Press **Tab**, **Right Arrow**, or **Enter** to turn it into an editable draft. On mobile, press **Space**. Accepting a suggestion only fills the composer. Review the draft before sending it.
 
-Clear an accepted draft before sending it to see the same suggestion again.
+The shortcut hint disappears after your first acceptance. You can also type your own message. Clearing either draft before sending brings back the same suggestion. Press **Esc** to dismiss it for this turn.
 
 In DSH, open **Settings → General → Interaction and shortcuts** to toggle **Show predictions**. The setting defaults to on for the installed browser or desktop client. Predictions work in ordinary interactive DSH sessions with an available model after a completed reply.
 
