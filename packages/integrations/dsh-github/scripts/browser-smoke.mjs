@@ -15,7 +15,13 @@ export async function verifyBrowser(launchUrl, temp) {
         if (await evaluate('(' + dismissKnownOnboarding.toString() + ')()') === 'none' && await evaluate(condition)) return
         await delay(100)
       }
-      throw new Error('Timed out waiting for ' + description)
+      const state = await evaluate(`({
+        shortcuts: !!document.querySelector('[data-dsh-github-shortcuts]'),
+        editable: !!document.querySelector('[data-composer-input][contenteditable=true]'),
+        prompts: document.querySelectorAll('[data-dsh-github-prompts]:popover-open button').length,
+        dialogs: document.querySelectorAll('[role=dialog]').length
+      })`)
+      throw new Error(`Timed out waiting for ${description}: ${JSON.stringify(state)}`)
     }
     const shortcuts = 'document.querySelector("[data-dsh-github-shortcuts]")'
     const editor = 'document.querySelector("[data-composer-input][contenteditable=true]")'

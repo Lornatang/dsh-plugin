@@ -83,6 +83,9 @@ try {
 - id: ui-settings-models
   config:
     credentialOnboarding: false
+- id: workspace-controller
+  config:
+    documentsDirectory: ${JSON.stringify(join(temp, 'Documents'))}
 `)
   await checkProfile(true)
 } catch (error) {
