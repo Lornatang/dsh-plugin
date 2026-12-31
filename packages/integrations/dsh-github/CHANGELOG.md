@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 - 2026-12-31
+
+- Preserve `mergeable: null` in PR results, including `get_pr_info` and `fetch_pr`, while GitHub calculates mergeability or omits the field. Keep explicit `true` and `false` values unchanged.
+
 ## 0.2.0 - 2026-12-31
 
 - Add 89 Codex-style GitHub operations with structured results, 48 read operations and 41 writes subject to DSH approval. The default profile uses GitHub REST and GraphQL. Use `toolMode: mcp` to retain the original GitHub MCP names and arguments.

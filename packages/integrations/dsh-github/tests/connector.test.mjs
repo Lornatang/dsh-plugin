@@ -199,6 +199,22 @@ test('unlisted URLs, traversal, sensitive resources and malformed input never re
   assert.equal(calls.length, 0)
 })
 
+for (const mergeable of [true, false, null]) {
+  test(`get_pr_info and fetch_pr preserve mergeable=${mergeable}`, async t => {
+    const { invoke } = await fixture(t, ({ path, headers }) => {
+      if (path === '/repos/octo/example/pulls/7') {
+        if (headers.get('accept') === 'application/vnd.github.diff') return new Response('')
+        return json({ number: 7, title: 'Update', html_url: 'https://github.com/octo/example/pull/7', mergeable })
+      }
+      if (path.endsWith('/comments') || path.endsWith('/reviews')) return json([])
+      assert.fail(path)
+    })
+    const info = await invoke('get_pr_info', { ...full, pr_number: 7 })
+    const details = await invoke('fetch_pr', pr)
+    assert.deepEqual([info.mergeable, details.pull_request.mergeable], [mergeable, mergeable])
+  })
+}
+
 test('PR patches include subsequent pages and discussion merges three timelines in chronological order', async t => {
   const { invoke } = await fixture(t, ({ path, query }) => {
     if (path.endsWith('/files')) return query.page === '2' ? json([{ filename: 'b', patch: '+b' }])
@@ -500,6 +516,7 @@ test('recent PRs support merged state and omit optional detail fetches', async t
   assert.match(calls[0].query.q, /author:@me/)
   assert.match(calls[0].query.q, /is:merged/)
   assert.equal(result.pull_requests[0].merged, true)
+  assert.equal(result.pull_requests[0].mergeable, null)
   assert.equal(calls.length, 2)
 })
 

@@ -10,7 +10,7 @@ const info = (api, repo, number) => api.json(path(repo, number));
 function snapshot(data) {
     const { base, head } = data;
     return { ...display(data.title, data.html_url), number: data.number, body: data.body, state: data.state, draft: !!data.draft,
-        merged: !!data.merged, mergeable: !!data.mergeable, merge_commit_sha: data.merge_commit_sha,
+        merged: !!data.merged, mergeable: data.mergeable ?? null, merge_commit_sha: data.merge_commit_sha,
         base: base?.ref, base_sha: base?.sha, head: head?.ref, head_sha: head?.sha, head_repo_id: head?.repo?.id, head_repo_full_name: head?.repo?.full_name,
         user: data.user, requested_reviewers: data.requested_reviewers, requested_team_reviewers: data.requested_teams,
         created_at: data.created_at, updated_at: data.updated_at, merged_at: data.merged_at, closed_at: data.closed_at,
