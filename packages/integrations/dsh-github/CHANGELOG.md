@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 - 2026-12-31
+
+- Add 89 Codex-style GitHub operations with structured results, 48 read operations and 41 writes subject to DSH approval. The default profile uses GitHub REST and GraphQL. Use `toolMode: mcp` to retain the original GitHub MCP names and arguments.
+- Show the connected account and active mode. Add editable composer prompts for understanding repository authentication, reviewing changes and preparing weekly summaries.
+- Restrict connection management to the owner and same-origin requests. Limit downloads to temporary session files and use GitHub CLI transport fallback only for reads when connected with the CLI.
+
 ## 0.1.21 - 2026-12-29
 
 - Require DeepSeek Harness `>=0.4.0-rc.2` and update the development dependencies to match the rc.2 host.

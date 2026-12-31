@@ -10,6 +10,9 @@ export interface RouteRegistrar {
         auth: 'required';
         handler: (req: IncomingMessage, res: ServerResponse, peer?: {
             signal: AbortSignal;
+            principal: {
+                kind: string;
+            };
         }) => void | Promise<void>;
     }): () => void;
 }

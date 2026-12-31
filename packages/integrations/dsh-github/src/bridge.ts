@@ -6,7 +6,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js'
-import type { Config } from './config.js'
+import { DEFAULT_GITHUB_URL, DEFAULT_TOOLSETS, type Config } from './config.js'
+import { Connector } from './connector/index.js'
 import type { SessionStore, StoredSession } from './store.js'
 import { createGithubFetch } from './transport.js'
 import { deferredOutputValidation, validateOutput } from './output-validator.js'
@@ -39,7 +40,7 @@ export interface BridgeOptions extends Config {
 export type ConnectInput = { source: 'token'; token: string } | { source: 'gh' | 'oauth' }
 export type BridgeStatus = 'idle' | 'connecting' | 'authorizing' | 'ready' | 'error'
 type CredentialSource = 'token' | 'gh' | 'env' | 'oauth'
-export interface BridgeSnapshot { status: BridgeStatus; toolCount: number; source?: CredentialSource; error?: string; warning?: string; readOnly: boolean; oauthAvailable: boolean; requiredScopes?: string[]; scopes?: string[]; authorization?: { userCode: string; verificationUri: string } }
+export interface BridgeSnapshot { status: BridgeStatus; toolCount: number; toolMode: 'codex' | 'mcp'; login?: string; source?: CredentialSource; error?: string; warning?: string; readOnly: boolean; oauthAvailable: boolean; requiredScopes?: string[]; scopes?: string[]; authorization?: { userCode: string; verificationUri: string } }
 type DiscoveredTool = { name: string; description?: string; inputSchema: unknown; outputSchema?: unknown; annotations?: { readOnlyHint?: boolean } }
 type OAuthSession = OAuthTokens & { clientId: string; persisted: boolean; pendingSave?: boolean }
 
@@ -70,6 +71,9 @@ export class GithubBridge {
   readonly #host: BridgeHost
   readonly #options: BridgeOptions
   #client?: Client
+  #connector?: Connector
+  #login?: string
+  readonly #mode: 'codex' | 'mcp'
   #tools = new Map<string, { dispose: () => void; approval: boolean }>()
   #status: BridgeStatus = 'idle'
   #source?: CredentialSource
@@ -94,12 +98,18 @@ export class GithubBridge {
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(options.serverName)) throw new Error('github: invalid serverName')
     // Validate the origin and toolset before accepting any credential.
     createGithubFetch(new URL(options.url), 'validation-token', options.toolsets, options.readOnly)
+    const defaults = options.url === DEFAULT_GITHUB_URL && options.toolsets === DEFAULT_TOOLSETS
+    if (options.toolMode === 'codex' && !defaults) throw new Error('github: Codex tools require the default GitHub endpoint and toolsets')
+    this.#mode = defaults && options.toolMode !== 'mcp' ? 'codex' : 'mcp'
     const extraScopes = (options.oauthScopes ?? '').trim()
     if (extraScopes && !parseRequestedScopes(extraScopes)) throw new Error('github: invalid oauthScopes; use comma-separated GitHub OAuth scope names')
   }
 
   snapshot(): BridgeSnapshot {
-    return { status: this.#status, toolCount: this.#tools.size, source: this.#source, error: this.#error, warning: this.#warning, readOnly: this.#options.readOnly, oauthAvailable: !!this.#oauthClientId(), requiredScopes: this.#requiredScopes, scopes: this.#source === 'oauth' ? this.#oauth?.scopes ?? this.#options.store.current.oauthScopes : undefined, authorization: this.#authorization }
+    return { status: this.#status, toolCount: this.#tools.size, toolMode: this.#mode, login: this.#login,
+      source: this.#source, error: this.#error, warning: this.#warning, readOnly: this.#options.readOnly || this.#options.approvalHook === false,
+      oauthAvailable: !!this.#oauthClientId(), requiredScopes: this.#requiredScopes,
+      scopes: this.#source === 'oauth' ? this.#oauth?.scopes ?? this.#options.store.current.oauthScopes : undefined, authorization: this.#authorization }
   }
 
   requiresApproval(name: string): boolean { return this.#tools.get(name)?.approval === true }
@@ -273,7 +283,8 @@ export class GithubBridge {
     this.#authorization = undefined
     // Upstream error bodies are untrusted and can be large; keep a short text only.
     const text = error instanceof Error ? error.message : 'GitHub connection failed'
-    this.#error = this.#redact(text.length > MAX_ERROR_CHARS ? `${text.slice(0, MAX_ERROR_CHARS)}…` : text)
+    const safe = this.#redact(text)
+    this.#error = safe.length > MAX_ERROR_CHARS ? `${safe.slice(0, MAX_ERROR_CHARS)}…` : safe
     this.#attemptSecrets.clear()
     this.#secretPattern = undefined
     this.#host.logger.error(`github: ${this.#error}`)
@@ -352,7 +363,7 @@ export class GithubBridge {
         // Defer closing this client until in-flight calls receive the refresh
         // error. Skip the close if another connection replaces it first.
         const dead = this.#client
-        const shutdown = setTimeout(() => { if (this.#client === dead) void this.#shutdownClient() }, 0)
+        const shutdown = setTimeout(() => { if (this.#active(generation) && this.#client === dead) void this.#shutdownClient() }, 0)
         shutdown.unref()
       }
       throw error
@@ -380,6 +391,62 @@ export class GithubBridge {
       token = await this.#oauthToken(generation)
     }
     if (!this.#active(generation)) return
+    try {
+      let register: () => void
+      if (this.#mode === 'codex') {
+        const credential = source === 'oauth' ? () => this.#oauthToken(generation) : token
+        const connector = new Connector(credential, signal, this.#options.toolCallTimeoutMs, source === 'gh')
+        const login = await connector.login()
+        if (!this.#active(generation)) throw new Error('connection cancelled')
+        this.#connector = connector
+        register = () => {
+          this.#login = this.#redact(login)
+          this.#registerConnector(connector, signal)
+        }
+      } else {
+        register = await this.#connectMcp(source, token, generation, signal)
+      }
+      if (!this.#active(generation)) throw new Error('connection cancelled')
+      if (save && source !== 'env') {
+        const oauth = source === 'oauth' ? this.#oauth : undefined
+        await this.#options.store.patch({ source, token: source === 'oauth' ? oauth?.accessToken : source === 'token' ? token : undefined, oauthClientId: oauth?.clientId, oauthRefreshToken: oauth?.refreshToken, oauthExpiresAt: oauth?.expiresAt, oauthScopes: oauth?.scopes }, () => this.#active(generation))
+        if (oauth) oauth.persisted = true
+      }
+      if (!this.#active(generation)) throw new Error('connection cancelled')
+      register()
+      this.#status = 'ready'; this.#error = undefined
+      const activeSecrets = new Set(this.#attemptSecrets)
+      if (this.#oauth) {
+        activeSecrets.add(this.#oauth.accessToken)
+        if (this.#oauth.refreshToken) activeSecrets.add(this.#oauth.refreshToken)
+      }
+      this.#secrets = activeSecrets
+      this.#attemptSecrets.clear()
+      this.#secretPattern = undefined
+      this.#previousSource = undefined
+      this.#previousStore = undefined
+      this.#requiredScopes = undefined
+    } catch (error) {
+      await this.#shutdownClient()
+      throw error
+    }
+  }
+
+  #registerConnector(connector: Connector, signal: AbortSignal): void {
+    this.#clearTools()
+    for (const tool of connector.tools(this.#options.readOnly || this.#options.approvalHook === false)) {
+      const name = publicToolName(this.#options.serverName, tool.name)
+      if (this.#tools.has(name)) throw new Error('github: duplicate connector tool')
+      const definition = connector.definition(name, tool, value => this.#redactValue(value), error => {
+        const message = this.#redact(error instanceof Error ? error.message : 'GitHub request failed')
+        if (!signal.aborted && this.#source === 'oauth' && /without `?workflow`? scope/.test(message)) throw new Error(this.#requireScopes(['workflow']))
+        throw new Error(message.slice(0, MAX_ERROR_CHARS))
+      })
+      this.#tools.set(name, { dispose: this.#host.register(definition), approval: tool.write })
+    }
+  }
+
+  async #connectMcp(source: CredentialSource, token: string, generation: number, signal: AbortSignal): Promise<() => void> {
     const client = new Client({ name: 'dsh-github', version: CLIENT_VERSION }, { jsonSchemaValidator: deferredOutputValidation })
     let events = 0
     let since = Date.now()
@@ -418,29 +485,11 @@ export class GithubBridge {
       if (!this.#active(generation)) throw new Error('connection cancelled')
       const tools = await this.#discover(client, signal)
       if (!this.#active(generation)) throw new Error('connection cancelled')
-      if (save && source !== 'env') {
-        const oauth = source === 'oauth' ? this.#oauth : undefined
-        await this.#options.store.patch({ source, token: source === 'oauth' ? oauth?.accessToken : source === 'token' ? token : undefined, oauthClientId: oauth?.clientId, oauthRefreshToken: oauth?.refreshToken, oauthExpiresAt: oauth?.expiresAt, oauthScopes: oauth?.scopes }, () => this.#active(generation))
-        if (oauth) oauth.persisted = true
-      }
-      if (!this.#active(generation)) throw new Error('connection cancelled')
       this.#client = client
-      this.#register(client, tools, signal)
-      if (!this.#active(generation)) throw new Error('connection cancelled')
-      this.#status = 'ready'; this.#error = undefined
-      // Retired credentials cannot appear in results from this client. Replace
-      // the redaction set instead of accumulating every token seen since start.
-      const activeSecrets = new Set(this.#attemptSecrets)
-      if (this.#oauth) {
-        activeSecrets.add(this.#oauth.accessToken)
-        if (this.#oauth.refreshToken) activeSecrets.add(this.#oauth.refreshToken)
+      return () => {
+        if (this.#client !== client) throw new Error('GitHub MCP connection closed')
+        this.#register(client, tools, signal)
       }
-      this.#secrets = activeSecrets
-      this.#attemptSecrets.clear()
-      this.#secretPattern = undefined
-      this.#previousSource = undefined
-      this.#previousStore = undefined
-      this.#requiredScopes = undefined
     } catch (error) {
       if (this.#client === client) { this.#client = undefined; this.#clearTools() }
       await client.close().catch(() => undefined)
@@ -522,9 +571,13 @@ export class GithubBridge {
 
   async #shutdownClient(): Promise<void> {
     const client = this.#client
+    const connector = this.#connector
+    this.#connector = undefined
+    this.#login = undefined
     this.#client = undefined
     this.#clearTools()
     await client?.close().catch(() => undefined)
+    await connector?.close().catch(() => this.#host.logger.warn('github: unable to remove temporary downloads'))
   }
   #clearTools(): void {
     for (const tool of this.#tools.values()) tool.dispose()

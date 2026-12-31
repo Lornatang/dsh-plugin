@@ -26,7 +26,7 @@ test('browser authorization and cancellation use separate authenticated routes',
     async disconnect() { disconnected = true; return snapshot },
   }
   registerRoutes({ register(value) { route = value; return () => {} } }, bridge)
-  const peer = { signal: new AbortController().signal }
+  const peer = { signal: new AbortController().signal, principal: { kind: 'owner' } }
   const server = createServer((req, res) => void route.handler(req, res, peer))
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${server.address().port}/plugins/github`
@@ -69,7 +69,10 @@ test('routes require a live DSH peer and write tools request approval', async ()
     assert.equal((await fetch(base + '/status')).status, 401)
     peer = { signal: AbortSignal.abort() }
     assert.equal((await fetch(base + '/disconnect', { method: 'POST' })).status, 401)
-    peer = { signal: new AbortController().signal }
+    peer = { signal: new AbortController().signal, principal: { kind: 'guest' } }
+    assert.equal((await fetch(base + '/status')).status, 403)
+    peer.principal.kind = 'owner'
+    assert.equal((await fetch(base + '/disconnect', { method: 'POST', headers: { origin: 'https://example.invalid' } })).status, 403)
     const invalid = await fetch(base + '/connect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'token', token: 'testtoken', extra: true }) })
     assert.equal(invalid.status, 400)
     const response = await fetch(base + '/connect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'token', token: 'testtoken' }) })
@@ -101,7 +104,7 @@ test('real DSH tool pipeline dispatches reads and denies writes without an appro
   let route
   ctx.provide('webServer', { register(value) { route = value; return () => { route = undefined } } })
   const pluginCtx = ctx.extend({ profileContext: { patchPath: join(root, 'cordis.patch.yml') } })
-  const peer = { signal: new AbortController().signal }
+  const peer = { signal: new AbortController().signal, principal: { kind: 'owner' } }
   const server = createServer((req, res) => route ? void route.handler(req, res, peer) : res.writeHead(404).end())
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${server.address().port}/plugins/github`
@@ -127,4 +130,47 @@ test('real DSH tool pipeline dispatches reads and denies writes without an appro
     await mock.close()
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test('real DSH dispatches Codex tools and blocks unapproved writes before any API request', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'github-codex-'))
+  const ctx = new Context()
+  ctx.provide('systemPrompt', { tools: () => () => {} })
+  new ToolsService(ctx)
+  ctx.tools.setRoot(new NativeToolRegistry())
+  const fetch = globalThis.fetch
+  const env = process.env.GITHUB_TOKEN
+  const calls = []
+  globalThis.fetch = async (url, init) => {
+    calls.push([init.method, String(url)])
+    return Response.json({ login: 'octocat', id: 1 })
+  }
+  process.env.GITHUB_TOKEN = 'fixture-token'
+  t.after(async () => {
+    globalThis.fetch = fetch
+    if (env === undefined) delete process.env.GITHUB_TOKEN
+    else process.env.GITHUB_TOKEN = env
+    await rm(root, { recursive: true, force: true })
+  })
+  const child = ctx.extend({ profileContext: { patchPath: join(root, 'cordis.patch.yml') } })
+  const { Config } = await import('../lib/config.js')
+  const ready = Promise.withResolvers()
+  child.provide('webServer', { register(route) { ready.resolve(route); return () => {} } })
+  apply(child, Config({ credentialSource: 'env' }))
+  const route = await ready.promise
+  const getStatus = () => new Promise(resolve => route.handler({ method: 'GET', url: '/plugins/github/status', headers: {} },
+    { writeHead() {}, end(text) { resolve(JSON.parse(text)) } }, { signal: new AbortController().signal, principal: { kind: 'owner' } }))
+  for (let attempt = 0; attempt < 100 && (await getStatus()).status !== 'ready'; attempt++) await new Promise(resolve => setTimeout(resolve, 5))
+  assert.equal((await getStatus()).toolCount, 89)
+  const { results: [read, write] } = await ctx.tools.execute({
+    calls: [
+      { type: 'tool-call', id: 'read', name: 'mcp__github__get_user_login', arguments: '{}' },
+      { type: 'tool-call', id: 'write', name: 'mcp__github__rerun_workflow_job', arguments: '{"repo_full_name":"octo/example","job_id":34}' },
+    ],
+    signal: new AbortController().signal,
+  })
+  assert.equal(read.result.isError, false)
+  assert.equal(JSON.parse(read.result.content[0].text).login, 'octocat')
+  assert.equal(write.result.error.info.code, 'APPROVAL_UNAVAILABLE')
+  assert.deepEqual(calls, [['GET', 'https://api.github.com/user'], ['GET', 'https://api.github.com/user']])
 })

@@ -3,6 +3,7 @@
       name: '@lornatang/dsh-github'
       config:
         serverName: github
+        toolMode: auto
         url: 'https://api.githubcopilot.com/mcp/'
         toolsets: 'context,repos,issues,pull_requests,users,actions'
         readOnly: false

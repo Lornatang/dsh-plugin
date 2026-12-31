@@ -1,5 +1,5 @@
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools';
-import type { Config } from './config.js';
+import { type Config } from './config.js';
 import type { SessionStore } from './store.js';
 export interface BridgeHost {
     register(definition: ToolDefinition): () => void;
@@ -25,6 +25,8 @@ type CredentialSource = 'token' | 'gh' | 'env' | 'oauth';
 export interface BridgeSnapshot {
     status: BridgeStatus;
     toolCount: number;
+    toolMode: 'codex' | 'mcp';
+    login?: string;
     source?: CredentialSource;
     error?: string;
     warning?: string;

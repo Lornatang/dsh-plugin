@@ -151,3 +151,16 @@ test('automatic polling retries after a stalled status request expires', async (
   assert.doesNotMatch(ui.text(), /timed out/)
   ui.unmount()
 })
+
+test('connected settings identify the account and hide it after disconnect', async () => {
+  const ui = settings()
+  ui.requests[0].resolve(snapshot('ready', { toolMode: 'codex', toolCount: 89, login: 'octo', source: 'gh' }))
+  await setImmediate()
+  assert.match(ui.text(), /@octo/)
+  assert.match(ui.text(), /89 tools/)
+  ui.click('Disconnect')
+  ui.requests[1].resolve(snapshot('idle'))
+  await setImmediate()
+  assert.doesNotMatch(ui.text(), /@octo/)
+  ui.unmount()
+})

@@ -42,10 +42,25 @@ async function readInput(req) {
         return { source, token };
     throw new Error('Invalid connection request');
 }
+function sameOrigin(req) {
+    const site = req.headers['sec-fetch-site'];
+    if (site && site !== 'same-origin' && site !== 'none')
+        return false;
+    try {
+        return !req.headers.origin || new URL(req.headers.origin).host === req.headers.host;
+    }
+    catch {
+        return false;
+    }
+}
 export function registerRoutes(web, bridge) {
     return web.register({ kind: 'prefix', path: ROUTE_PREFIX, auth: 'required', handler: async (req, res, peer) => {
             if (!peer || peer.signal.aborted) {
                 res.writeHead(401).end();
+                return;
+            }
+            if (peer.principal?.kind !== 'owner' || !sameOrigin(req)) {
+                res.writeHead(403).end();
                 return;
             }
             const path = new URL(req.url ?? '/', 'http://localhost').pathname;

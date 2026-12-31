@@ -5,6 +5,32 @@ import { dismissKnownOnboarding, withTestBrowser } from '../../../../.github/bro
 
 export async function verifyBrowser(launchUrl, temp) {
   await withTestBrowser(launchUrl, temp, async ({ send, evaluate }) => {
+    const screenshot = async path => {
+      if (!path) return
+      const photo = await send('Page.captureScreenshot', { format: 'png' })
+      await writeFile(path, Buffer.from(photo.data, 'base64'))
+    }
+    const waitFor = async (description, condition) => {
+      for (let attempt = 0; attempt < 180; attempt++) {
+        if (await evaluate('(' + dismissKnownOnboarding.toString() + ')()') === 'none' && await evaluate(condition)) return
+        await delay(100)
+      }
+      throw new Error('Timed out waiting for ' + description)
+    }
+    const shortcuts = 'document.querySelector("[data-dsh-github-shortcuts]")'
+    const editor = 'document.querySelector("[data-composer-input][contenteditable=true]")'
+    await waitFor('GitHub shortcuts and editable draft', shortcuts + ' && !!' + editor)
+    await evaluate(shortcuts + '.click()')
+    const menu = 'document.querySelector("[data-dsh-github-prompts]:popover-open")'
+    await waitFor('three GitHub prompts', menu + '?.querySelectorAll("button").length === 3')
+    await screenshot(process.env.DSH_TEST_PROMPTS_SCREENSHOT)
+    await evaluate(menu + '.querySelectorAll("button")[1].click()')
+    await waitFor('editable review prompt', '/pull request/i.test(' + editor + '?.textContent)')
+    assert.equal(await evaluate('!!' + menu), false)
+    await evaluate(shortcuts + '.click()')
+    await waitFor('reopening GitHub prompts', '!!' + menu)
+    await evaluate(menu + '.querySelectorAll("button")[2].click()')
+    await waitFor('existing draft preserved', '(/pull request/i.test(' + editor + '?.textContent) && /7 days/.test(' + editor + '?.textContent))')
     // A late onboarding dialog can unmount the panel. Check and act on the
     // same render, reopening settings only while the panel is absent.
     const inSettings = async (description, step) => {
@@ -44,6 +70,9 @@ export async function verifyBrowser(launchUrl, temp) {
       return root.innerText
     })
     assert.ok(panel.includes('Connected'), 'GitHub status must be in English')
+    assert.match(panel, /@octocat/)
+    assert.match(panel, /89 tools/)
+    await screenshot(process.env.DSH_TEST_SCREENSHOT)
     assert.ok(panel.includes('Connect with GitHub CLI'), 'GitHub action must be in English')
     assert.doesNotMatch(panel, /[\u3400-\u9fff]/u, 'GitHub settings must be in English')
     await evaluate(`(() => {
@@ -87,14 +116,10 @@ export async function verifyBrowser(launchUrl, temp) {
     await inSettings('idle status after cancellation', root =>
       root.querySelector('[role=status]')?.textContent.includes('Not connected'))
     await evaluate(`window.__githubBrowserTest.restore()`)
-    if (process.env.DSH_TEST_SCREENSHOT) {
-      const screenshot = await send('Page.captureScreenshot', { format: 'png' })
-      await writeFile(process.env.DSH_TEST_SCREENSHOT, Buffer.from(screenshot.data, 'base64'))
-    }
     if (process.env.DSH_TEST_LANGUAGE) {
       const language = await evaluate('navigator.language')
       assert.ok(language.toLowerCase().startsWith(process.env.DSH_TEST_LANGUAGE.toLowerCase()), 'browser language override must apply')
     }
-    console.log('Chrome: GitHub settings and connection controls rendered.')
+    console.log('Chrome: GitHub composer prompts, draft preservation, settings and authorization controls passed.')
   })
 }

@@ -8,7 +8,7 @@ const snapshot = { status: 'idle', toolCount: 0, readOnly: false, oauthAvailable
 const bridge = { snapshot: () => snapshot, connect: async () => snapshot, cancel: async () => snapshot, disconnect: async () => snapshot }
 async function withServer(fn) {
   const server = createServer()
-  const peer = { signal: new AbortController().signal }
+  const peer = { signal: new AbortController().signal, principal: { kind: 'owner' } }
   const unregister = registerRoutes({
     register(route) {
       const handleRequest = (req, res) => void route.handler(req, res, peer)

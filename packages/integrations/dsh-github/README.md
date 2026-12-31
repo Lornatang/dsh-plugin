@@ -1,5 +1,5 @@
 ---
-description: "GitHub's official MCP server inside a dsh profile: browser authorization, encrypted credentials, agent tools, write approval, and a connection settings page."
+description: "GitHub tools for DSH with code search, pull requests, issues, Actions, approved writes and optional MCP discovery."
 kind: "package-bundle"
 ---
 
@@ -11,7 +11,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-github` connects a DeepSeek Harness profile to GitHub's hosted MCP server. It registers the server's tools for repository files, issues, pull requests and Actions, and adds a GitHub connection page to the Web client. Connect by authorizing in a browser, with an already authenticated GitHub CLI, or with a personal access token; the bridge asks DSH for approval before calls that are not marked read-only by the server. The package includes the public Client ID of its GitHub OAuth app. Available tools and account permissions are defined by GitHub.
+`dsh-github` brings repository search, code review, issue triage, Actions debugging and publishing to DeepSeek Harness. The default profile provides 89 tools modeled on the GitHub connector in Codex. It connects directly to GitHub with your own credentials. You can also use GitHub’s hosted MCP server.
 
 ## Table of Contents
 
@@ -27,7 +27,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-The bridge owns the connection and registration; GitHub supplies the tool definitions and enforces the account's repository permissions. DSH's existing tool policies also apply. Install into the profile whose sessions should use GitHub:
+Install into the DSH profile where you want to use GitHub.
 
 ```text
 dsh plugin --profile <name> add @lornatang/dsh-github
@@ -40,7 +40,7 @@ Versioned tarballs, when available, are listed in [GitHub Releases](https://gith
 
 Choose **Connect with GitHub** to open GitHub in a browser. Enter the one-time code shown in DSH, review the requested permissions, and approve the application; DSH completes the connection automatically. This does not require `gh` or a manually created token. GitHub's device flow requires the short code; it is not a personal access token. Cancelling a pending authorization preserves and restores the previous connection.
 
-Choose **Connect with GitHub CLI** after installing `gh` and running `gh auth login` on the DSH host. The bridge reads the active `github.com` token through `gh auth token`; the token is not written to the profile. A saved connection remembers only that it should use `gh` again. This is GitHub CLI authentication, not an OAuth flow implemented by this plugin.
+Choose **Connect with GitHub CLI** after running `gh auth login` on the DSH host. The plugin reads the `github.com` token from `gh` and only remembers the connection method. In this mode a GitHub API GET that fails at the network layer can fall back to `gh api` under the same identity. Downloads, authorization refusals and writes are never retried through the CLI.
 
 Alternatively, paste a GitHub personal access token into the password field and choose **Connect with token**. The bridge tests the connection before replacing the saved credential. It stores the token in an encrypted profile file; the settings page never returns it. Give the token the repository access and permissions needed for the requested work. If the connection fails, the previous saved credential is retained.
 
@@ -48,19 +48,21 @@ For a headless host, configure `credentialSource: env` and provide `GITHUB_TOKEN
 
 ### What you get
 
-| Surface | Provided by |
+Settings → GitHub shows the active mode, account when available and tool count. Once connected, open the GitHub icon in the composer to insert an editable prompt about repository authentication, pull request review or a seven-day change summary. You decide when to send it.
+
+The default tool names use `mcp__github__<name>`. The 48 reads return structured results. All 41 writes require DSH approval. Read-only mode and hosts without an approval hook omit write tools. GitHub still enforces your token and repository permissions.
+
+| Task | Representative tools |
 |---|---|
-| `mcp__github__<tool>` for each tool GitHub advertises in the selected toolsets | host entry, `src/bridge.ts` |
-| Approval request for a tool without `readOnlyHint: true` | host entry, `src/index.ts` |
-| Settings → GitHub page with connection status and credential controls | client entry, `src/client/index.tsx` |
-| `GET /plugins/github/status`, `POST /plugins/github/connect`, `POST /plugins/github/cancel` and `POST /plugins/github/disconnect` | host entry, `src/routes.ts` |
-| `<profile>/data/dsh-github-<serverName>-<hash>.json` | host entry, `src/store.ts` |
+| Find a repository or read code | `list_repositories`, `search`, `fetch`, `fetch_file`, `compare_commits` |
+| Triage issues | `search_issues`, `fetch_issue`, `update_issue`, `add_issue_labels` |
+| Review changes | `get_pr_info`, `fetch_pr_patch`, `list_pull_request_review_threads`, `add_review_to_pr`, `resolve_review_thread` |
+| Diagnose CI | `fetch_commit_workflow_runs`, `fetch_workflow_run_jobs`, `fetch_workflow_job_logs`, `download_workflow_artifact`, `rerun_failed_workflow_run_jobs` |
+| Publish changes | `create_branch`, `create_blob`, `create_tree`, `create_commit`, `update_ref`, `create_pull_request`, `merge_pull_request` |
 
-The default toolsets are `context,repos,issues,pull_requests,users,actions`. Their actual tools can change on GitHub's side and are also affected by account permissions and GitHub policies. With suitable permissions, an agent can read files, create or update files, push a group of files, create a pull request, or inspect an issue and its checks. For large local repositories, normal Git operations may be a better fit than passing file contents through MCP tools.
+For a multi-file change, base the tree on the current commit and pass the old branch SHA as `expected_sha` to `update_ref`. GitHub checks the lease atomically. Re-read the branch after a conflict. Pass `expected_head_sha` when merging a reviewed PR.
 
-Tools are named `mcp__github__<name>`. Characters outside letters, digits, hyphen and underscore become underscores; a changed or overlong name is shortened and receives a twelve-character SHA-256 suffix. The bridge uses the server's descriptions and input schemas. It validates declared structured output, renders text blocks as text, and represents other content blocks by type. A server error fails the call. Active GitHub credentials are redacted from tool output and error messages in a single pass when their exact values appear.
-
-The bridge delegates to DSH's approval service for a tool unless the server marks it `readOnlyHint: true`; a missing hint is treated as requiring approval. Existing DSH policy decisions still apply. Read-only hints are provided by the configured MCP server, so use a trusted endpoint. The plugin does not grant GitHub permissions or approve calls on the user's behalf.
+**Upgrading an MCP profile** — The default endpoint and toolsets now select Codex-style arguments. Set `toolMode: mcp` before updating if your agents depend on MCP names such as `push_files` or the server’s `owner` and `repo` fields. A custom endpoint or toolset selection keeps MCP discovery in auto mode. Only use trusted servers. The bridge treats every MCP tool without `readOnlyHint: true` as a write.
 
 ### Credentials
 
@@ -77,6 +79,7 @@ The bundled row sets the defaults below. A profile can override them in its patc
 - id: github
   config:
     serverName: github
+    toolMode: auto
     url: 'https://api.githubcopilot.com/mcp/'
     toolsets: 'context,repos,issues,pull_requests,users,actions'
     readOnly: false
@@ -88,10 +91,11 @@ The bundled row sets the defaults below. A profile can override them in its patc
 | Field | Default | Meaning |
 |---|---|---|
 | `serverName` | `github` | Tool namespace and credential identity; 1–64 letters, numbers, hyphens or underscores. |
+| `toolMode` | `auto` | Use `codex` for the built-in catalog or `mcp` for server discovery. Explicit `codex` requires the default endpoint and toolsets. |
 | `url` | `https://api.githubcopilot.com/mcp/` | GitHub MCP endpoint. HTTPS is required except for loopback HTTP. |
 | `toolCallTimeoutMs` | `60000` | Connection, discovery and tool-call timeout in milliseconds. |
 | `toolsets` | `context,repos,issues,pull_requests,users,actions` | Comma-separated toolsets passed in `X-MCP-Toolsets`. |
-| `readOnly` | `false` | Send `X-MCP-Readonly: true` to request only read tools. |
+| `readOnly` | `false` | Register only read tools. MCP requests also send `X-MCP-Readonly: true`. |
 | `credentialSource` | `saved` | `saved`, `env` (`GITHUB_TOKEN`), or `gh` (GitHub CLI). |
 | `oauthClientId` | bundled app ID | Public client ID of the device-flow-enabled GitHub OAuth app. `DSH_GITHUB_OAUTH_CLIENT_ID` is used when this field is empty. |
 | `oauthScopes` | `''` | Extra OAuth scopes requested on top of the defaults, comma- or space-separated (for example `project, read:packages`). Must be valid GitHub OAuth scope names. |
@@ -109,7 +113,7 @@ MCP requests stay on the configured origin and do not follow redirects automatic
 - **Browser sign-in is unavailable** — check that the configured OAuth app client ID is present and device flow is enabled. Restart DSH after changing the profile configuration or process environment.
 - **Refreshed credentials could not be saved** — keep DSH running and restore access to the profile's secure storage; the plugin retries saving on the next request. Closing DSH before the save succeeds may require browser authorization again.
 - **GitHub CLI is unavailable or not authenticated** — install `gh` on the DSH host and run `gh auth login`, or use a personal access token.
-- **Connection fails or tools are missing** — check network access to GitHub's MCP endpoint, account and organization policies, token permissions, selected toolsets, and the DSH log. Select a Connect button to retry.
+- **Connection fails or tools are missing** — check network access to `api.github.com` or the configured MCP endpoint, account and organization policies, token permissions, selected toolsets, and the DSH log. Select a Connect button to retry.
 - **Secure key storage is unavailable** — unlock the system credential store or set `DSH_GITHUB_ENCRYPTION_KEY` to a persistent Base64-encoded 32-byte key.
 - **Stored credentials cannot be decrypted** — restore the original key and profile path, or remove the saved credential and reconnect.
 - **A write is denied** — check DSH's approval channel and policies as well as the GitHub account or token permissions.
@@ -122,21 +126,22 @@ MCP requests stay on the configured origin and do not follow redirects automatic
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The `dsh.bundle.patch` manifest inserts a host row; `dsh.client` exposes the Web settings section. `apply` creates a profile-specific store and bridge, registers routes that require an authenticated DSH peer, listens for DSH's pre-execution policy event, and starts the configured credential source. The bridge opens a Streamable HTTP MCP connection, discovers all tool pages, and registers one DSH tool per server definition. A failed or cancelled connection removes its registrations. Disconnect aborts outstanding requests before deleting saved state; unloading preserves state for the next start. The settings page polls connection status every three seconds while its tab is visible.
+The host authenticates the DSH owner and checks the request origin on the connection routes. The bridge verifies a GitHub identity or discovers MCP tools before saving a new connection. Disconnect cancels active requests, unregisters the tools and clears local credentials and temporary downloads.
 
 | Source | Contents |
 |---|---|
 | `cordis.patch.yml` | Profile row and defaults. |
 | `src/index.ts` | Host entry, route binding and approval policy. |
 | `src/config.ts` | Configuration schema and defaults. |
-| `src/bridge.ts` | Credentials, MCP lifecycle, discovery and registered tools. |
+| `src/bridge.ts` | Credentials, mode selection, connection lifecycle and tool registration. |
+| `src/connector/` | Tool schemas, GitHub REST and GraphQL operations, result mapping and temporary downloads. |
 | `src/oauth.ts` | GitHub device authorization and access-token refresh. |
 | `src/transport.ts`, `src/response-limit.ts` | Origin restriction, headers and response limits. |
 | `src/store.ts` | Encrypted credential file and host keyring. |
 | `src/routes.ts` | Connection routes authenticated by the DSH host. |
 | `src/output-validator.ts`, `src/output-validator-worker.ts` | Pooled, worker-isolated validation of structured output with bounded cleanup. |
-| `src/client/index.tsx` | GitHub settings page. |
-| `tests/*.test.mjs` | Mock MCP, credential, lifecycle and approval tests. |
+| `src/client/index.tsx` | GitHub settings and composer actions. |
+| `tests/*.test.mjs` | Connector contracts, API requests, MCP, credentials, lifecycle and approval tests. |
 
 </details>
 
@@ -145,6 +150,7 @@ The `dsh.bundle.patch` manifest inserts a host row; `dsh.client` exposes the Web
 <a id="further-exploration"></a>
 ## Further Exploration
 
+- [GitHub REST API](https://docs.github.com/en/rest), [Git ref updates](https://docs.github.com/en/graphql/reference/git) and [review threads](https://docs.github.com/en/graphql/reference/pulls).
 - [GitHub MCP Server](https://github.com/github/github-mcp-server) and [remote server configuration](https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md).
 - [GitHub personal access tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens).
 - [DeepSeek Harness configuration catalog](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/config-catalog.md).
@@ -162,7 +168,9 @@ The model sees the registered GitHub tool names, descriptions and input schemas.
 
 - **GitHub authorization policies** — GitHub may impose account, organization or MCP access restrictions on the bundled OAuth app.
 - **One connection per profile row** — the Web routes use a fixed prefix, so the settings page assumes one GitHub bridge per profile.
-- **Server-defined capabilities** — tool names, schemas and read-only hints can change; server hints are not a security boundary for an untrusted endpoint.
+- **Account visibility** — OAuth and personal tokens see repositories accessible to the current GitHub identity. [GitHub App installation endpoints](https://docs.github.com/en/rest/apps/installations) require a GitHub App user token. The plugin has no access to OpenAI's installation list or code indexing status. Index enrichment options are accepted for compatibility and no index status is inferred.
+- **Files and limits** — Tool calls share a 16 MiB decoded response budget and a 100-request cap per invocation. Downloaded archives and attachments use local `file:` URIs on the DSH host. Copy needed files before disconnecting. At most 100 files and 128 MiB are kept per connection.
+- **Server-defined MCP capabilities** — tool names, schemas and read-only hints can change; server hints are not a security boundary for an untrusted endpoint.
 - **No automatic recovery guarantee** — if the connection closes or a request fails, reconnect from Settings or restart the configured headless source.
 - **Credentials are tied to profile path and key** — moving the profile or changing the key makes saved state unreadable. Disconnect does not revoke upstream credentials.
 - **Plain-text rendering** — non-text MCP content is represented by a type placeholder, not displayed as native media.
@@ -173,6 +181,6 @@ The model sees the registered GitHub tool names, descriptions and input schemas.
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-`npm run build` cleans and compiles the host and client, then bundles the client into `lib/client.js`. `lib` is committed. `npm run typecheck` checks both TypeScript projects; `npm test` builds and runs the mock-backed tests. `npm run test:dsh` installs the packed bundle into a temporary real DSH profile, checks host authentication and the encrypted credential file, and exercises the settings page in Chrome when available. Set `DSH_TEST_BINARY` and `CHROME_PATH` for non-default locations. Node.js 22.19 or newer is required.
+`npm run build` cleans and compiles the host and client, then bundles the client into `lib/client.js`. `lib` is committed. `npm run typecheck` checks both TypeScript projects; `npm test` builds and runs the mock-backed tests. `npm run test:dsh` installs the packed bundle into a temporary real DSH profile, checks host authentication and the encrypted credential file, and exercises the settings and composer in Chrome when available. Set `DSH_TEST_BINARY` and `CHROME_PATH` for non-default locations. Node.js 22.19 or newer is required.
 
 </details>

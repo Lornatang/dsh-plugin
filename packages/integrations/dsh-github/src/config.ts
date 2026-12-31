@@ -1,6 +1,7 @@
 import z from '@deepseek-ai/schemastery'
 
 export const DEFAULT_GITHUB_URL = 'https://api.githubcopilot.com/mcp/'
+export const DEFAULT_TOOLSETS = 'context,repos,issues,pull_requests,users,actions'
 export const DEFAULT_GITHUB_OAUTH_CLIENT_ID = 'Ov23liyuutYTU29KMjVg'
 
 export interface Config {
@@ -8,6 +9,7 @@ export interface Config {
   url: string
   toolCallTimeoutMs: number
   toolsets: string
+  toolMode: 'auto' | 'codex' | 'mcp'
   readOnly: boolean
   credentialSource: 'saved' | 'env' | 'gh'
   oauthClientId: string
@@ -19,7 +21,8 @@ export const Config = z.object({
   url: z.string().default(DEFAULT_GITHUB_URL),
   // AbortSignal.timeout rejects values above the 32-bit signed millisecond limit.
   toolCallTimeoutMs: z.number().step(1).min(1).max(2_147_483_647).default(60000),
-  toolsets: z.string().default('context,repos,issues,pull_requests,users,actions'),
+  toolsets: z.string().default(DEFAULT_TOOLSETS),
+  toolMode: z.union(['auto', 'codex', 'mcp']).default('auto'),
   readOnly: z.boolean().default(false),
   credentialSource: z.union(['saved', 'env', 'gh']).default('saved'),
   oauthClientId: z.string().default(DEFAULT_GITHUB_OAUTH_CLIENT_ID),
