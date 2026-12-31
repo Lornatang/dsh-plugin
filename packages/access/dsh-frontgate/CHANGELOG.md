@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.25 - 2026-12-31
+
+- Discard expired idle upstream connections before forwarding requests or refreshing the harness cookie. This prevents stale socket reuse after an event loop stall without replaying requests or closing active streams.
+- Include the time, HTTP method, route, elapsed time and socket reuse status in upstream error logs. Omit query strings and private path segments.
+
 ## 0.1.24 - 2026-12-29
 
 - Require DeepSeek Harness `>=0.4.0-rc.2` and update the development dependencies to match the rc.2 host.

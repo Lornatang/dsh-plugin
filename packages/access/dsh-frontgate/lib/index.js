@@ -361,6 +361,7 @@ import http from "node:http";
 import https from "node:https";
 var HARNESS_COOKIE_TTL = 25 * 60 * 1e3;
 var MAX_UPSTREAM_HTTP = 128;
+var MAX_REUSE_IDLE_MS = 4e3;
 var HOP_HEADERS = [
   "connection",
   "keep-alive",
@@ -400,6 +401,9 @@ function sendUpstreamError(res) {
   }
   text(res, 502, "dsh-frontgate: upstream unreachable\n");
 }
+function logRoute(url) {
+  return /^\/(?:api|sidebar\/api|plugins)\/[a-z][\w.-]{0,63}(?=[/?#]|$)/i.exec(url ?? "")?.[0] ?? "/*";
+}
 function createProxy(options) {
   const {
     targetOrigin,
@@ -419,6 +423,25 @@ function createProxy(options) {
   const transport = secureUpstream ? https : http;
   const AgentClass = secureUpstream ? https.Agent : http.Agent;
   const upstreamAgent = new AgentClass({ keepAlive: true, maxSockets: MAX_UPSTREAM_HTTP, keepAliveMsecs: 1e3 });
+  const reuseUntil = /* @__PURE__ */ new WeakMap();
+  function trackIdle(response) {
+    const socket = response.socket;
+    const hint = /(?:^|,)\s*timeout\s*=\s*(\d+)\b/i.exec(String(response.headers["keep-alive"] ?? ""));
+    const idleMs = hint ? Math.min(MAX_REUSE_IDLE_MS, Math.max(0, Number(hint[1]) - 1) * 1e3) : MAX_REUSE_IDLE_MS;
+    response.once("end", () => reuseUntil.set(socket, performance.now() + idleMs));
+  }
+  function pooledAgent() {
+    const now = performance.now();
+    for (const sockets of Object.values(upstreamAgent.freeSockets)) {
+      if (!sockets) continue;
+      for (const socket of [...sockets]) {
+        if (now < (reuseUntil.get(socket) ?? 0)) continue;
+        socket.destroy();
+        socket.emit("agentRemove");
+      }
+    }
+    return upstreamAgent;
+  }
   const tlsOptions = secureUpstream ? { ...upstreamCa ? { ca: upstreamCa } : {}, ...upstreamServerName ? { servername: upstreamServerName } : {} } : {};
   const upstreamAddress = {
     host: connectHost(target.hostname),
@@ -444,8 +467,9 @@ function createProxy(options) {
         path: url.pathname + url.search,
         method: "GET",
         headers: { host: target.host, accept: "text/html" },
-        agent: upstreamAgent
+        agent: pooledAgent()
       }, (res) => {
+        trackIdle(res);
         res.resume();
         const status = res.statusCode ?? 0;
         if (status < 200 || status >= 400) {
@@ -518,12 +542,13 @@ function createProxy(options) {
       idleTimer = void 0;
     };
     const proxyReq = transport.request({
-      agent: upstreamAgent,
+      agent: pooledAgent(),
       ...upstreamAddress,
       method: req.method,
       path: req.url,
       headers: upstreamHeaders(req, cookie)
     }, (proxyRes) => {
+      trackIdle(proxyRes);
       if (headerTimer) clearTimeout(headerTimer);
       headerTimer = void 0;
       if (res.destroyed) {
@@ -559,7 +584,7 @@ function createProxy(options) {
       });
       const elapsed = Date.now() - started;
       if (status >= 400 || elapsed > 1e3) {
-        log.info(req.method + " " + String(req.url || "/").split("?")[0] + " " + status + " " + elapsed + "ms");
+        log.info(req.method + " " + logRoute(req.url) + " " + status + " " + elapsed + "ms");
       }
     });
     if (upstreamHeaderTimeoutMs) {
@@ -571,7 +596,8 @@ function createProxy(options) {
     proxyReq.on("error", (err) => {
       clearTimers();
       if (res.destroyed) return;
-      log.warn("upstream error: " + err.message);
+      const elapsed = Date.now() - started;
+      log.warn(`${(/* @__PURE__ */ new Date()).toISOString()} upstream error: ${err.message} ${req.method} ${logRoute(req.url)} ${elapsed}ms reused=${proxyReq.reusedSocket}`);
       if (timedOut && !res.headersSent) return text(res, 504, "dsh-frontgate: upstream timeout\n");
       sendUpstreamError(res);
     });

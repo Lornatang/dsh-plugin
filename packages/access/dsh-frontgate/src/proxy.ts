@@ -1,6 +1,7 @@
 import http from 'node:http'
 import https from 'node:https'
 import type { IncomingHttpHeaders, IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http'
+import type { Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { clientIp, connectHost, rejectUpgrade, text } from './http.ts'
 import type { LogSink } from './context.ts'
@@ -9,6 +10,8 @@ import type { LogSink } from './context.ts'
 const HARNESS_COOKIE_TTL = 25 * 60 * 1000
 /** Keep admission bounded before requests reach the agent's internal queue. */
 const MAX_UPSTREAM_HTTP = 128
+/** Stay below the DSH listener's default five-second keep-alive hint. */
+const MAX_REUSE_IDLE_MS = 4000
 
 const HOP_HEADERS = [
   'connection', 'keep-alive', 'proxy-connection', 'proxy-authenticate',
@@ -70,6 +73,11 @@ function sendUpstreamError(res: ServerResponse): void {
   text(res, 502, 'dsh-frontgate: upstream unreachable\n')
 }
 
+/** Keep the route family and operation, omitting IDs, query strings and arbitrary paths. */
+function logRoute(url: string | undefined): string {
+  return /^\/(?:api|sidebar\/api|plugins)\/[a-z][\w.-]{0,63}(?=[/?#]|$)/i.exec(url ?? '')?.[0] ?? '/*'
+}
+
 /** Build the proxy for one harness origin. */
 export function createProxy(options: ProxyOptions): Proxy {
   const { targetOrigin, publicProto, trustProxy, exchangeTimeoutMs, upstreamHeaderTimeoutMs,
@@ -79,6 +87,31 @@ export function createProxy(options: ProxyOptions): Proxy {
   const transport = secureUpstream ? https : http
   const AgentClass = secureUpstream ? https.Agent : http.Agent
   const upstreamAgent = new AgentClass({ keepAlive: true, maxSockets: MAX_UPSTREAM_HTTP, keepAliveMsecs: 1000 })
+  const reuseUntil = new WeakMap<Socket, number>()
+
+  function trackIdle(response: http.IncomingMessage): void {
+    const socket = response.socket
+    const hint = /(?:^|,)\s*timeout\s*=\s*(\d+)\b/i.exec(String(response.headers['keep-alive'] ?? ''))
+    const idleMs = hint ? Math.min(MAX_REUSE_IDLE_MS, Math.max(0, Number(hint[1]) - 1) * 1000) : MAX_REUSE_IDLE_MS
+    response.once('end', () => reuseUntil.set(socket, performance.now() + idleMs))
+  }
+
+  // The gate and core share an event loop. After a stall, a request can run
+  // before pending socket timeouts, so check idle age synchronously at checkout.
+  function pooledAgent(): http.Agent {
+    const now = performance.now()
+    for (const sockets of Object.values(upstreamAgent.freeSockets)) {
+      if (!sockets) continue
+      for (const socket of [...sockets]) {
+        if (now < (reuseUntil.get(socket) ?? 0)) continue
+        socket.destroy()
+        // Detach immediately, before the asynchronous close event.
+        socket.emit('agentRemove')
+      }
+    }
+    return upstreamAgent
+  }
+
   const tlsOptions = secureUpstream
     ? { ...(upstreamCa ? { ca: upstreamCa } : {}), ...(upstreamServerName ? { servername: upstreamServerName } : {}) }
     : {}
@@ -108,8 +141,9 @@ export function createProxy(options: ProxyOptions): Proxy {
         path: url.pathname + url.search,
         method: 'GET',
         headers: { host: target.host, accept: 'text/html' },
-        agent: upstreamAgent,
+        agent: pooledAgent(),
       }, (res) => {
+        trackIdle(res)
         res.resume()
         // Only a successful bootstrap may hand out a harness cookie: a 4xx/5xx
         // error or login page can still set one, and caching it would serve
@@ -197,12 +231,13 @@ export function createProxy(options: ProxyOptions): Proxy {
       idleTimer = undefined
     }
     const proxyReq = transport.request({
-      agent: upstreamAgent,
+      agent: pooledAgent(),
       ...upstreamAddress,
       method: req.method,
       path: req.url,
       headers: upstreamHeaders(req, cookie),
     }, (proxyRes) => {
+      trackIdle(proxyRes)
       if (headerTimer) clearTimeout(headerTimer)
       headerTimer = undefined
       if (res.destroyed) { proxyRes.destroy(); return }
@@ -230,7 +265,7 @@ export function createProxy(options: ProxyOptions): Proxy {
       proxyRes.on('error', () => { clearTimers(); res.destroy() })
       const elapsed = Date.now() - started
       if (status >= 400 || elapsed > 1000) {
-        log.info(req.method + ' ' + String(req.url || '/').split('?')[0] + ' ' + status + ' ' + elapsed + 'ms')
+        log.info(req.method + ' ' + logRoute(req.url) + ' ' + status + ' ' + elapsed + 'ms')
       }
     })
     if (upstreamHeaderTimeoutMs) {
@@ -242,7 +277,9 @@ export function createProxy(options: ProxyOptions): Proxy {
     proxyReq.on('error', (err: Error) => {
       clearTimers()
       if (res.destroyed) return
-      log.warn('upstream error: ' + err.message)
+      const elapsed = Date.now() - started
+      log.warn(`${new Date().toISOString()} upstream error: ${err.message} ` +
+        `${req.method} ${logRoute(req.url)} ${elapsed}ms reused=${proxyReq.reusedSocket}`)
       if (timedOut && !res.headersSent) return text(res, 504, 'dsh-frontgate: upstream timeout\n')
       sendUpstreamError(res)
     })

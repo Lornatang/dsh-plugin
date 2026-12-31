@@ -26,7 +26,7 @@ function startUpstream({ hangExchanges = 0, delayExchangeMs = 0, badExchanges = 
     let port = 0
     let currentCookie = 'launch-token'
     const server = http.createServer((req, res) => {
-      seen.push({ method: req.method, url: req.url, headers: req.headers })
+      seen.push({ method: req.method, url: req.url, headers: req.headers, socket: req.socket })
       if (req.url.startsWith('/?token=')) {
         if (hangExchanges > 0) { hangExchanges -= 1; return }
         if (badExchanges > 0) {
@@ -41,6 +41,12 @@ function startUpstream({ hangExchanges = 0, delayExchangeMs = 0, badExchanges = 
         }
         if (delayExchangeMs) return setTimeout(respond, delayExchangeMs)
         return respond()
+      }
+      if (req.url === '/short-keep-alive') res.setHeader('keep-alive', 'timeout=2, max=100')
+      if (req.url.startsWith('/sidebar/api/test.reset/')) {
+        req.on('end', () => req.socket.destroy())
+        req.resume()
+        return
       }
       if (req.url === '/hang-headers') return
       if (req.url === '/hang-body') { res.writeHead(200); res.write('partial'); return }
@@ -1600,6 +1606,87 @@ test('logout while an exchange is pending prevents forwarding the old session', 
   assert.equal((await request(gate.port, '/__gate/logout', { headers: { cookie } })).res.status, 302)
   assert.equal((await pending).res.status, 401)
   assert.equal(upstream.seen.filter(entry => entry.url === '/api/sessions').length, 0)
+})
+
+test('a delayed poll skips stale upstream sockets while fresh sockets and live streams survive', async (t) => {
+  const { gate, upstream } = await withGate(t)
+  const { cookie } = await login(gate.port)
+  const stream = await openStream(gate.port, cookie)
+  t.after(() => stream.res.destroy())
+  await waitFor(() => stream.body().includes('ready'))
+
+  // Advance elapsed time without running timers, as when the host event loop stalls.
+  let elapsed = 0
+  t.mock.method(performance, 'now', () => elapsed)
+  const poll = async () => {
+    const { res } = await request(gate.port, '/sidebar/api/subagents.live', {
+      method: 'POST', headers: { cookie, origin: 'http://127.0.0.1:' + gate.port }, body: '{}',
+    })
+    assert.equal(res.status, 200)
+    return upstream.seen.at(-1).socket
+  }
+  const first = await poll()
+  elapsed += 2500
+  assert.ok(await poll() === first, 'a short idle period permits reuse')
+  elapsed += 2500
+  assert.ok(await poll() === first, 'each response resets the idle period')
+  elapsed += 7500
+  const replacement = await poll()
+  assert.ok(replacement !== first, 'the delayed poll must use a fresh socket')
+  assert.ok(await poll() === replacement, 'pooling resumes immediately')
+  assert.equal(upstream.seen.filter(entry => entry.url === '/sidebar/api/subagents.live').length, 5)
+  upstream.sendToStreams('still-live\n')
+  await waitFor(() => stream.body().includes('still-live'))
+})
+
+test('a shorter upstream Keep-Alive hint limits reuse even before the host closes the socket', async (t) => {
+  const { gate, upstream } = await withGate(t)
+  const { cookie } = await login(gate.port)
+  let elapsed = 0
+  t.mock.method(performance, 'now', () => elapsed)
+  const options = { headers: { cookie } }
+  await request(gate.port, '/short-keep-alive', options)
+  const first = upstream.seen.at(-1).socket
+  elapsed += 1800
+  assert.equal((await request(gate.port, '/api/sessions', options)).res.status, 200)
+  assert.ok(upstream.seen.at(-1).socket !== first)
+})
+
+test('refreshing the harness cookie also skips an expired pooled connection', async (t) => {
+  const { gate, upstream } = await withGate(t)
+  const { cookie } = await login(gate.port)
+  const options = { headers: { cookie } }
+  let elapsed = 0
+  t.mock.method(performance, 'now', () => elapsed)
+  await request(gate.port, '/api/sessions', options)
+  upstream.rotateCookie()
+  assert.equal((await request(gate.port, '/api/sessions', options)).res.status, 401)
+  const rejected = upstream.seen.at(-1).socket
+  elapsed += 7000
+  assert.equal((await request(gate.port, '/api/sessions', options)).res.status, 200)
+  const exchange = upstream.seen.at(-2)
+  assert.ok(exchange.url.startsWith('/?token='))
+  assert.ok(exchange.socket !== rejected)
+})
+
+test('a reset after a POST is logged without secrets and never replays the request', async (t) => {
+  const { gate, upstream } = await withGate(t)
+  const { cookie } = await login(gate.port)
+  const logs = t.mock.method(process.stderr, 'write', () => true)
+  await request(gate.port, '/api/sessions', { headers: { cookie } })
+  const path = '/sidebar/api/test.reset/private-path?token=private-query'
+  const result = await request(gate.port, path, {
+    method: 'POST', headers: { cookie, origin: 'http://127.0.0.1:' + gate.port }, body: 'private-body',
+  })
+  assert.equal(result.res.status, 502)
+  assert.equal(upstream.seen.filter(entry => entry.url === path).length, 1)
+  assert.equal((await request(gate.port, '/api/sessions', { headers: { cookie } })).res.status, 200)
+  const log = logs.mock.calls.map(call => call.arguments[0]).join('')
+  assert.match(log, /POST \/sidebar\/api\/test\.reset/)
+  assert.match(log, /reused=true/)
+  assert.match(log, /\d+ms/)
+  assert.match(log, /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/)
+  assert.doesNotMatch(log, /private-path|private-query|private-body|dsh_gate|launch-token/)
 })
 
 test('upstream header and idle deadlines release stalled requests while streams remain active', async (t) => {
