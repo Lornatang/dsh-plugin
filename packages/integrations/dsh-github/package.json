@@ -1,6 +1,6 @@
 {
   "name": "@lornatang/dsh-github",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Review pull requests, triage issues, debug Actions and publish code with GitHub in DeepSeek Harness.",
   "type": "module",
   "license": "Apache-2.0",

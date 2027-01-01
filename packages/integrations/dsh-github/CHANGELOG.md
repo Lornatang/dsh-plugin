@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 - 2027-01-01
 
 - Remove the GitHub button and prompt menu from the conversation composer. GitHub settings and tools remain available.
 
