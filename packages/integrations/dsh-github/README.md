@@ -48,7 +48,7 @@ For a headless host, configure `credentialSource: env` and provide `GITHUB_TOKEN
 
 ### What you get
 
-Settings → GitHub shows the active mode, account when available and tool count. Once connected, open the GitHub icon in the composer to insert an editable prompt about repository authentication, pull request review or a seven-day change summary. You decide when to send it.
+Settings → GitHub shows the active mode, account when available and tool count.
 
 The default tool names use `mcp__github__<name>`. The 48 reads return structured results. All 41 writes require DSH approval. Read-only mode and hosts without an approval hook omit write tools. GitHub still enforces your token and repository permissions.
 
@@ -140,7 +140,7 @@ The host authenticates the DSH owner and checks the request origin on the connec
 | `src/store.ts` | Encrypted credential file and host keyring. |
 | `src/routes.ts` | Connection routes authenticated by the DSH host. |
 | `src/output-validator.ts`, `src/output-validator-worker.ts` | Pooled, worker-isolated validation of structured output with bounded cleanup. |
-| `src/client/index.tsx` | GitHub settings and composer actions. |
+| `src/client/index.tsx` | GitHub settings. |
 | `tests/*.test.mjs` | Connector contracts, API requests, MCP, credentials, lifecycle and approval tests. |
 
 </details>

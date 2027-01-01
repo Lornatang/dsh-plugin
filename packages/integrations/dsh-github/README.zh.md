@@ -48,7 +48,7 @@ dsh plugin --profile <name> remove @lornatang/dsh-github
 
 ### 你将获得
 
-在设置 → GitHub 查看当前模式、可用工具数量和已识别的账号。连接后，点击输入框中的 GitHub 图标，可选择分析仓库鉴权、评审 PR 或生成最近七天的变更摘要。选中的提示会插入草稿，编辑完成后由你发送。
+在设置 → GitHub 查看当前模式、可用工具数量和已识别的账号。
 
 工具名默认使用 `mcp__github__<name>`。48 个只读工具会返回结构化结果，41 个写操作均需 DSH 审批。启用只读模式或宿主缺少审批钩子时，只注册读取工具。实际权限由 GitHub 账号、令牌和仓库策略决定。
 
@@ -138,7 +138,7 @@ MCP 请求限定在配置端点的同源地址，且不会自动跟随重定向�
 | `src/store.ts` | 加密凭据文件与系统 keyring。 |
 | `src/routes.ts` | 受 DSH 栅栏保护的连接路由。 |
 | `src/output-validator.ts`、`src/output-validator-worker.ts` | 在 worker 中隔离校验结构化输出。 |
-| `src/client/index.tsx` | GitHub 设置页和输入框快捷入口。 |
+| `src/client/index.tsx` | GitHub 设置页。 |
 | `tests/*.test.mjs` | 连接器契约、API 请求、MCP、凭据、生命周期和审批测试。 |
 
 </details>

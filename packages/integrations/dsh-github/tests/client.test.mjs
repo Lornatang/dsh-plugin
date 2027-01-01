@@ -7,6 +7,16 @@ import { runInNewContext } from 'node:vm'
 const bundle = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
 const snapshot = (status, extra) => Response.json({ ok: true, status, toolCount: 0, readOnly: false, oauthAvailable: true, ...extra })
 
+test('GitHub only registers settings UI and leaves the composer to DSH', () => {
+  const slots = []
+  const load = ({ factory }) => factory(() => ({})).apply({ slots: {
+    inject: (_name, register) => register(),
+    register: ({ name, id }) => slots.push([name, id]),
+  } })
+  runInNewContext(bundle, { window: { __ModuleLoader__: { load } } })
+  assert.deepEqual(slots, [['settings.section', 'github'], ['settings.section.icon', 'github']])
+})
+
 function settings() {
   // Drive the built component with a minimal hook host and deferred HTTP.
   // Deliberately allow an aborted fetch to settle, as a completed body might.

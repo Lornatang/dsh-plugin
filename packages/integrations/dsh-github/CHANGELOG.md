@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Remove the GitHub button and prompt menu from the conversation composer. GitHub settings and tools remain available.
+
 ## 0.2.1 - 2026-12-31
 
 - Preserve `mergeable: null` in PR results, including `get_pr_info` and `fetch_pr`, while GitHub calculates mergeability or omits the field. Keep explicit `true` and `false` values unchanged.

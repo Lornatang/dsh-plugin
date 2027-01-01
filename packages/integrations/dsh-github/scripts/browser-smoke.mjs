@@ -16,27 +16,27 @@ export async function verifyBrowser(launchUrl, temp) {
         await delay(100)
       }
       const state = await evaluate(`({
-        shortcuts: !!document.querySelector('[data-dsh-github-shortcuts]'),
         editable: !!document.querySelector('[data-composer-input][contenteditable=true]'),
-        prompts: document.querySelectorAll('[data-dsh-github-prompts]:popover-open button').length,
         dialogs: document.querySelectorAll('[role=dialog]').length
       })`)
       throw new Error(`Timed out waiting for ${description}: ${JSON.stringify(state)}`)
     }
-    const shortcuts = 'document.querySelector("[data-dsh-github-shortcuts]")'
     const editor = 'document.querySelector("[data-composer-input][contenteditable=true]")'
-    await waitFor('GitHub shortcuts and editable draft', shortcuts + ' && !!' + editor)
-    await evaluate(shortcuts + '.click()')
-    const menu = 'document.querySelector("[data-dsh-github-prompts]:popover-open")'
-    await waitFor('three GitHub prompts', menu + '?.querySelectorAll("button").length === 3')
-    await screenshot(process.env.DSH_TEST_PROMPTS_SCREENSHOT)
-    await evaluate(menu + '.querySelectorAll("button")[1].click()')
-    await waitFor('editable review prompt', '/pull request/i.test(' + editor + '?.textContent)')
-    assert.equal(await evaluate('!!' + menu), false)
-    await evaluate(shortcuts + '.click()')
-    await waitFor('reopening GitHub prompts', '!!' + menu)
-    await evaluate(menu + '.querySelectorAll("button")[2].click()')
-    await waitFor('existing draft preserved', '(/pull request/i.test(' + editor + '?.textContent) && /7 days/.test(' + editor + '?.textContent))')
+    await waitFor('editable draft', '!!' + editor)
+    const assertNativeComposer = async () => {
+      assert.equal(await evaluate(`!!document.querySelector(
+        '[data-dsh-github-shortcuts], [data-dsh-github-prompts], [data-composer-card] button[title="GitHub"]'
+      )`), false, 'a connected GitHub account must not add a composer button or prompt menu')
+    }
+    await assertNativeComposer()
+    await screenshot(process.env.DSH_TEST_COMPOSER_SCREENSHOT)
+    await waitFor('focused draft', `(() => {
+      const input = ${editor}
+      input?.focus()
+      return !!input && document.activeElement === input
+    })()`)
+    await send('Input.insertText', { text: 'Review the changes.' })
+    await waitFor('editable draft text', editor + '?.textContent === "Review the changes."')
     // A late onboarding dialog can unmount the panel. Check and act on the
     // same render, reopening settings only while the panel is absent.
     const inSettings = async (description, step) => {
@@ -78,6 +78,7 @@ export async function verifyBrowser(launchUrl, temp) {
     assert.ok(panel.includes('Connected'), 'GitHub status must be in English')
     assert.match(panel, /@octocat/)
     assert.match(panel, /89 tools/)
+    await assertNativeComposer()
     await screenshot(process.env.DSH_TEST_SCREENSHOT)
     assert.ok(panel.includes('Connect with GitHub CLI'), 'GitHub action must be in English')
     assert.doesNotMatch(panel, /[\u3400-\u9fff]/u, 'GitHub settings must be in English')
@@ -126,6 +127,6 @@ export async function verifyBrowser(launchUrl, temp) {
       const language = await evaluate('navigator.language')
       assert.ok(language.toLowerCase().startsWith(process.env.DSH_TEST_LANGUAGE.toLowerCase()), 'browser language override must apply')
     }
-    console.log('Chrome: GitHub composer prompts, draft preservation, settings and authorization controls passed.')
+    console.log('Chrome: native composer without GitHub shortcuts, draft entry, settings and authorization controls passed.')
   })
 }
