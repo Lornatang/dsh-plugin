@@ -80,8 +80,8 @@
     "registry": "https://registry.npmjs.org/"
   },
   "optionalDependencies": {
-    "@koromix/koffi-win32-arm64": "3.5.1",
-    "@koromix/koffi-win32-ia32": "3.5.1",
-    "@koromix/koffi-win32-x64": "3.5.1"
+    "@koromix/koffi-win32-arm64": "3.6.0",
+    "@koromix/koffi-win32-ia32": "3.6.0",
+    "@koromix/koffi-win32-x64": "3.6.0"
   }
 }
